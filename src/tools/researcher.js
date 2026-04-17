@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { loadSoul } from '../memory/soul.js'
-import { getSandyProfile, trackTokens } from '../memory/db.js'
+import { getUserProfile, trackTokens } from '../memory/db.js'
 import { writeNote } from './obsidian.js'
 
 let client
@@ -17,7 +17,7 @@ export async function research(query, { systemPrompt, folder }) {
   console.log(`\n🔍 Researching: ${query}`)
 
   const soul    = loadSoul('vc-associate')
-  const profile = getSandyProfile()
+  const profile = getUserProfile()
   const system  = [
     { type: 'text', text: `${soul.body}\n\n---\n\n${profile}\n\n---\n\n${systemPrompt}`, cache_control: { type: 'ephemeral' } },
     { type: 'text', text: `Today's date is ${today()}.` },
@@ -51,7 +51,7 @@ export async function research(query, { systemPrompt, folder }) {
  * Budget is checked by the caller via AgentContext — Sean doesn't route through MD.
  *
  * @param {string} docText     — extracted document text (from ingest.js)
- * @param {string} intent      — what Sandy wants (board prep, financial triage, etc.)
+ * @param {string} intent      — what the user wants (board prep, financial triage, etc.)
  * @param {string} entityName  — e.g. "Acme Corp" — gives Sean context on the relationship
  * @param {object} agentCtx    — AgentContext for budget tracking (optional)
  */
@@ -59,10 +59,10 @@ export async function analyzeDocument(docText, intent, entityName = '', agentCtx
   console.log(`\n🔍 Sean analysing document for ${entityName || 'entity'}...`)
 
   const soul    = loadSoul('vc-associate')
-  const profile = getSandyProfile()
+  const profile = getUserProfile()
 
   const entityContext = entityName
-    ? `\n\nEntity context: Sandy is Board Director at ${entityName}. Frame analysis from a board-level perspective — what does a director need to know and act on?`
+    ? `\n\nEntity context: User is Board Director at ${entityName}. Frame analysis from a board-level perspective — what does a director need to know and act on?`
     : ''
 
   const system = [

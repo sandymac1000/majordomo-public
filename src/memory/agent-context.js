@@ -5,7 +5,7 @@
  *   - The original user intent
  *   - Budget remaining (live, checked before each agent call)
  *   - Prior agent results (builds up as the call chain executes)
- *   - Shared Sandy state (cross-agent signals from agent_memory)
+ *   - Shared user state (cross-agent signals from agent_memory)
  *
  * This is the foundation for the hierarchical agent pattern where agents
  * are aware of each other's outputs rather than running in isolation.
@@ -32,16 +32,16 @@ export function createAgentContext({ userIntent = '', channel = 'web' } = {}) {
   const startTokens  = getTodayTokens().total_used
 
   // Load cross-agent shared state (health flags mental state signals here, mind coach reads them)
-  let sandyState = {}
+  let userState = {}
   try {
     const shared = loadAgentMemory('shared')
-    sandyState = Object.fromEntries(shared.map(m => [m.key, { value: m.value, retention: m.retention }]))
+    userState = Object.fromEntries(shared.map(m => [m.key, { value: m.value, retention: m.retention }]))
   } catch { /* non-fatal */ }
 
   return {
     userIntent,
     channel,
-    sandyState,
+    userState,
     priorResults,
 
     /** Tokens remaining before hard stop */
@@ -86,7 +86,7 @@ export function createAgentContext({ userIntent = '', channel = 'web' } = {}) {
         budgetRemaining: this.budgetRemaining,
         tokensThisTurn:  this.tokensThisTurn,
         agentsRun:       Object.keys(priorResults),
-        sharedStateKeys: Object.keys(sandyState),
+        sharedStateKeys: Object.keys(userState),
       }, null, 2)
     },
   }

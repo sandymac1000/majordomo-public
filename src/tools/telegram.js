@@ -1,7 +1,7 @@
 /**
  * telegram.js — Telegram Bot API send layer
  *
- * Sends messages to Sandy's Telegram chat.
+ * Sends messages to the user's Telegram chat.
  * Automatically splits messages > 4096 chars (Telegram's limit).
  * Uses MarkdownV2 with graceful fallback to plain text on parse error.
  */

@@ -8,13 +8,13 @@
  *   3. Linda filters vault context to one sentence max — or nothing
  *   4. Create Google Calendar events (clean or with minimal context)
  *
- * Sandy's rule: high-order inference only. No data dumps in descriptions.
+ * Rule: high-order inference only. No data dumps in descriptions.
  * If Linda can't say something genuinely useful in one sentence, leave it blank.
  */
 
 import Anthropic           from '@anthropic-ai/sdk'
 import { loadSoul }        from '../memory/soul.js'
-import { getSandyProfile, trackTokens, logEvent } from '../memory/db.js'
+import { getUserProfile, trackTokens, logEvent } from '../memory/db.js'
 import { searchVault }     from './obsidian.js'
 import { createCalendarEvent, runLinda } from './work-secretary.js'
 import { findOrCreateFromCalendar } from './people.js'
@@ -56,7 +56,7 @@ async function filterContextWithLinda(eventTitle, vaultNotes) {
   const notesSummary = vaultNotes.slice(0, 3).map(n => `- ${n.name}: ${n.excerpt || '(no excerpt)'}`).join('\n')
 
   const result = await runLinda(
-    `For the calendar entry "${eventTitle}", I found these vault notes:\n\n${notesSummary}\n\nWrite ONE sentence of genuinely useful context to add to this event — something Sandy would want to know walking in. If there's nothing material worth saying, reply with exactly: NOTHING`,
+    `For the calendar entry "${eventTitle}", I found these vault notes:\n\n${notesSummary}\n\nWrite ONE sentence of genuinely useful context to add to this event — something the user would want to know walking in. If there's nothing material worth saying, reply with exactly: NOTHING`,
     {}
   ).catch(() => null)
 
@@ -66,7 +66,7 @@ async function filterContextWithLinda(eventTitle, vaultNotes) {
 
 /**
  * Phase 1: Extract calendar entries from PDF/image — no Google Calendar writes.
- * Returns entries for Sandy to review before committing.
+ * Returns entries for you to review before committing.
  */
 export async function extractCalendarEntries(buffer, mimeType = 'application/pdf') {
   logEvent('linda', 'calendar_extract_start', `Extracting ${mimeType}`)
@@ -110,7 +110,7 @@ export async function extractCalendarEntries(buffer, mimeType = 'application/pdf
 
 /**
  * Phase 2: Confirm and create events in Google Calendar.
- * Takes reviewed entries (possibly edited by Sandy) and creates them.
+ * Takes reviewed entries (possibly edited by user) and creates them.
  */
 export async function confirmCalendarImport(entries, agentCtx = null) {
   logEvent('linda', 'calendar_import_start', `Creating ${entries.length} events`)

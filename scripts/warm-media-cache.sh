@@ -1,6 +1,6 @@
 #!/bin/bash
 # warm-media-cache.sh — pre-fetch media digest into SQLite cache
-# Runs at 08:00 so cache is hot before Sandy's morning "y" reply
+# Runs at 08:00 so cache is hot before your morning "y" reply
 cd /path/to/majordomo
 export PATH="/Users/youruser/.nvm/versions/node/v22.22.1/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 node -e "

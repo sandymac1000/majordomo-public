@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { trackTokens, logEvent, getPreference, setPreference, getSandyProfile, loadAgentMemory } from '../memory/db.js'
+import { trackTokens, logEvent, getPreference, setPreference, getUserProfile, loadAgentMemory } from '../memory/db.js'
 import { loadSoul } from '../memory/soul.js'
 import {
   getLatestWhoop, getWhoopTrend, getWhoopStats,
@@ -10,7 +10,7 @@ const AGENT_ID = 'health'
 
 function buildSystemPrompt() {
   const soul    = loadSoul('health')
-  const profile = getSandyProfile()
+  const profile = getUserProfile()
   return [
     { type: 'text', text: `${soul.body}\n\n---\n\n${profile}`, cache_control: { type: 'ephemeral' } },
     { type: 'text', text: `Today's date is ${new Date().toISOString().slice(0, 10)}.` },
@@ -77,7 +77,7 @@ const TOOLS = [
   },
   {
     name: 'save_memory',
-    description: 'Save something learned about Sandy to persistent memory',
+    description: 'Save something learned about the user to persistent memory',
     input_schema: {
       type: 'object',
       properties: {

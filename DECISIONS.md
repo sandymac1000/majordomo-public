@@ -8,7 +8,7 @@ A record of the key architectural choices made during development, and the reaso
 
 **Decision:** Telegram Bot API as primary mobile interface. WhatsApp via Twilio retained as secondary.
 
-**Original decision (superseded):** WhatsApp via Twilio. Rejected Telegram because "the primary user lives in WhatsApp". That assumption proved wrong in practice — Majordomo gave Sandy a reason to use Telegram, and Telegram's Bot API is significantly more capable (native photo capture, voice notes with file IDs, URL detection, no Twilio dependency, no sandbox limitations).
+**Original decision (superseded):** WhatsApp via Twilio. Rejected Telegram because "the primary user lives in WhatsApp". That assumption proved wrong in practice — Majordomo gave the author a reason to use Telegram, and Telegram's Bot API is significantly more capable (native photo capture, voice notes with file IDs, URL detection, no Twilio dependency, no sandbox limitations).
 
 **Why Telegram won:**
 - Bot API is free, stable, no sandbox limitations
@@ -45,7 +45,7 @@ A record of the key architectural choices made during development, and the reaso
 - Permanent, stable hostname (`*.tail*.ts.net`) — webhook URL never changes, no auto-update script needed
 - Zero-config HTTPS via `tailscale cert` — proper TLS with a valid cert, not self-signed
 - Remote console access: any device on the Tailnet hits `https://machine:3443` — no VPN setup, no port forwarding
-- KeepAlive + launchd + Tailscale = server is always reachable from anywhere Sandy has a device
+- KeepAlive + launchd + Tailscale = server is always reachable from anywhere you have a device
 
 **Trade-off:** Requires Tailscale installed on devices that need remote access. Not publicly accessible (by design). Cloudflare Funnel or a VPS would be needed for public exposure — not wanted for a personal system.
 
@@ -138,7 +138,7 @@ A record of the key architectural choices made during development, and the reaso
 
 ## Policy in JSON, not code
 
-**Decision:** Agent routing rules, token budgets, and tool grants live in `config/sandy.json`, not hardcoded in `server.js`.
+**Decision:** Agent routing rules, token budgets, and tool grants live in `config/user.json`, not hardcoded in `server.js`.
 
 **Why:** Policy should be editable without a code deploy. The Policy tab in the web console allows live editing. This is the foundation for the Managed Agents pattern — Concierge as a policy-enforcing layer above stateless agents.
 

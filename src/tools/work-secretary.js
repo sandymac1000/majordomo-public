@@ -8,7 +8,7 @@ import { google }       from 'googleapis'
 import { authorize }    from './google-auth.js'
 import Anthropic        from '@anthropic-ai/sdk'
 import { loadSoul }     from '../memory/soul.js'
-import { getSandyProfile, trackTokens, logEvent } from '../memory/db.js'
+import { getUserProfile, trackTokens, logEvent } from '../memory/db.js'
 import { formatPeopleContext } from './people.js'
 
 let lindaClient
@@ -222,8 +222,8 @@ export async function getRecentEmails(maxResults = 5) {
 
 /**
  * Save a draft email to Gmail Drafts (does not send).
- * Sandy reviews in Gmail before sending.
- * Use when Sandy says "draft", "write an email", "prepare a reply".
+ * You review in Gmail before sending.
+ * Use when you say "draft", "write an email", "prepare a reply".
  */
 export async function draftEmail({ to, subject, body }) {
   const auth  = await authorize()
@@ -255,7 +255,7 @@ export async function sendEmail({ to, subject, body }) {
 /**
  * runLinda — Linda as a proper agent with her own voice.
  *
- * Called when Sandy needs Linda's judgment, not just tool execution.
+ * Called when the user needs Linda's judgment, not just tool execution.
  * Examples: pre-call briefing, email triage summary, calendar prep.
  *
  * For bare tool calls (createCalendarEvent etc.) Linda's soul isn't needed —
@@ -270,7 +270,7 @@ export async function runLinda(task, context = {}, agentCtx = null) {
   console.log('\n📋 Linda initialising...')
 
   const soul    = loadSoul('work-secretary')
-  const profile = getSandyProfile()
+  const profile = getUserProfile()
 
   // Build context summary for Linda
   const contextParts = []

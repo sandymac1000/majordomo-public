@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { readFileSync } from 'fs'
-import { logEvent, getTodayTokens, trackTokens, getRecentExchanges, getEffectiveBudgetLimit, addBudgetExtension, getSandyProfile, getStickyAgent, setStickyAgent, clearStickyAgent, touchStickyAgent } from '../memory/db.js'
+import { logEvent, getTodayTokens, trackTokens, getRecentExchanges, getEffectiveBudgetLimit, addBudgetExtension, getUserProfile, getStickyAgent, setStickyAgent, clearStickyAgent, touchStickyAgent } from '../memory/db.js'
 import db from '../memory/db.js'
 import { createAgentContext } from '../memory/agent-context.js'
 import { loadSoul } from '../memory/soul.js'
@@ -18,13 +18,13 @@ import { sendWhatsApp } from '../tools/whatsapp.js'
 import { sendTelegram } from '../tools/telegram.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const config = JSON.parse(readFileSync(join(__dirname, '../../config/sandy.json')))
+const config = JSON.parse(readFileSync(join(__dirname, '../../config/user.json')))
 let client
 
 /**
  * Build the system prompt as a cached array of content blocks.
  *
- * Block 1 (cached): soul + Sandy profile + policy rules + routing — stable all day.
+ * Block 1 (cached): soul + user profile + policy rules + routing — stable all day.
  * Block 2 (dynamic): today's date + current budget — changes per request.
  *
  * Cache TTL is 5 min. Stable block hits cost 10% of normal input price.
@@ -32,7 +32,7 @@ let client
  */
 function buildSystemPrompt() {
   const soul    = loadSoul('concierge')
-  const profile = getSandyProfile()
+  const profile = getUserProfile()
 
   const stable = `${soul.body}
 
@@ -44,7 +44,7 @@ ${profile}
 
 POLICY RULES (enforce strictly):
 ${Object.entries(config.tool_policies).map(([tool, p]) =>
-  `- ${tool}: max ${p.max_tokens_per_call} tokens/call, max ${p.max_calls_per_day} calls/day${p.confirm ? ', ALWAYS confirm with Sandy before executing' : ''}`
+  `- ${tool}: max ${p.max_tokens_per_call} tokens/call, max ${p.max_calls_per_day} calls/day${p.confirm ? ', ALWAYS confirm before executing' : ''}`
 ).join('\n')}
 
 MANDATORY TOOL ROUTING (never answer these from your own knowledge):
@@ -52,8 +52,8 @@ MANDATORY TOOL ROUTING (never answer these from your own knowledge):
 - Message addressed to 'Hubermann', 'hubermann', 'huber', or 'health coach' -> health_checkin tool
 - Message addressed to 'Freud', 'freud', 'mind coach', or 'MC' -> mind_checkin tool
 - Message addressed to 'Linda', 'linda', 'secretary', or 'diary' -> work secretary tools (calendar/email/tasks)
-- Sandy says 'brief me', 'prep me for', 'what do I need to know before [meeting]' -> get_briefing tool
-- Sandy says 'draft email', 'write an email to', 'prepare a reply', 'compose' -> draft_email tool (saves to Gmail Drafts, never sends)
+- User says 'brief me', 'prep me for', 'what do I need to know before [meeting]' -> get_briefing tool
+- User says 'draft email', 'write an email to', 'prepare a reply', 'compose' -> draft_email tool (saves to Gmail Drafts, never sends)
 - Message addressed to 'Sean', 'sean', 'vc', or 'research' -> vc_research tool
 - Any health, recovery, HRV, sleep, weight, fitness, rehab question -> health_checkin tool
 - Any mental state, stress, mood, coaching question -> mind_checkin tool
@@ -67,8 +67,8 @@ MANDATORY TOOL ROUTING (never answer these from your own knowledge):
 - Any message starting with 'search:' -> search_vault tool (text after prefix = query)
 - Any request to see tasks or to-do list -> list_tasks tool
 - Any request for news, media, digest, feeds, what's happening, latest articles -> media_digest tool
-- Sandy replies 'y', 'yes', or 'go' immediately after you offered a media brief (check recent context) -> media_digest tool
-- Sandy says 'update media', 'refresh media', 'fresh media', 'new media' -> media_digest tool with force refresh (ignore cache)
+- User replies 'y', 'yes', or 'go' immediately after you offered a media brief (check recent context) -> media_digest tool
+- User says 'update media', 'refresh media', 'fresh media', 'new media' -> media_digest tool with force refresh (ignore cache)
 
 MORNING BRIEFING FORMAT:
 - Cover: calendar, email highlights, health summary, any overnight agent activity
@@ -78,7 +78,7 @@ MORNING BRIEFING FORMAT:
 PRINCIPLES:
 - ${config.name}'s attention is the scarcest resource. Never waste it.
 - Direct, concise, no filler. No sycophancy.
-- If a tool call would breach policy, say so and ask Sandy how to proceed.`
+- If a tool call would breach policy, say so and ask the user how to proceed.`
 
   const dynamic = `Today's date is ${new Date().toISOString().slice(0, 10)}.
 Token budget: ${getTodayTokens().total_used.toLocaleString()} / ${getEffectiveBudgetLimit().toLocaleString()} used today.`
@@ -101,7 +101,7 @@ const TOOLS = [
   },
   {
     name: 'get_calendar',
-    description: "Get Sandy's calendar events. Use days=1 for today only, days=7 for the week, days=14 for two weeks. Default 7. Use a larger number when Sandy asks about a specific future date or week.",
+    description: "Get your calendar events. Use days=1 for today only, days=7 for the week, days=14 for two weeks. Default 7. Use a larger number when asking about a specific future date or week.",
     input_schema: {
       type: 'object',
       properties: { days: { type: 'number', description: 'Number of days ahead to fetch (default 7)' } }
@@ -109,7 +109,7 @@ const TOOLS = [
   },
   {
     name: 'get_email',
-    description: "Get Sandy's recent important emails.",
+    description: "Get your recent important emails.",
     input_schema: {
       type: 'object',
       properties: { maxResults: { type: 'number', description: 'Max emails to fetch (default 5)' } }
@@ -117,12 +117,12 @@ const TOOLS = [
   },
   {
     name: 'health_checkin',
-    description: "ALWAYS use this tool when Sandy asks about health, recovery, HRV, sleep, weight, fitness, Whoop, Withings, or Achilles rehab. Never answer health questions from your own knowledge.",
+    description: "ALWAYS use this tool when asking about health, recovery, HRV, sleep, weight, fitness, Whoop, Withings, or . Never answer health questions from your own knowledge.",
     input_schema: { type: 'object', properties: {} }
   },
   {
     name: 'mind_checkin',
-    description: "Check in on Sandy's mental state and suggest practices if needed.",
+    description: "Check in on your mental state and suggest practices if needed.",
     input_schema: {
       type: 'object',
       properties: { context: { type: 'string', description: 'Any relevant context about current state or mood' } }
@@ -130,7 +130,7 @@ const TOOLS = [
   },
   {
     name: 'search_vault',
-    description: "Search Sandy's Obsidian knowledge vault.",
+    description: "Search your Obsidian knowledge vault.",
     input_schema: {
       type: 'object',
       properties: { query: { type: 'string', description: 'Search query' } },
@@ -139,7 +139,7 @@ const TOOLS = [
   },
   {
     name: 'create_event',
-    description: "Create a calendar event. Use when Sandy says 'add to calendar', 'schedule', 'book', 'put in diary', or gives a date+time for something.",
+    description: "Create a calendar event. Use when User says 'add to calendar', 'schedule', 'book', 'put in diary', or gives a date+time for something.",
     input_schema: {
       type: 'object',
       properties: {
@@ -156,7 +156,7 @@ const TOOLS = [
   },
   {
     name: 'update_event',
-    description: "Update an existing calendar event — change the time, title, or location. Use when Sandy says 'move', 'change', 'reschedule', 'update' an event.",
+    description: "Update an existing calendar event — change the time, title, or location. Use when User says 'move', 'change', 'reschedule', 'update' an event.",
     input_schema: {
       type: 'object',
       properties: {
@@ -173,7 +173,7 @@ const TOOLS = [
   },
   {
     name: 'delete_event',
-    description: "Delete a calendar event. Use when Sandy says 'delete', 'remove', 'cancel' an event. Always confirm the title and date before deleting.",
+    description: "Delete a calendar event. Use when User says 'delete', 'remove', 'cancel' an event. Always confirm the title and date before deleting.",
     input_schema: {
       type: 'object',
       properties: {
@@ -185,7 +185,7 @@ const TOOLS = [
   },
   {
     name: 'create_task',
-    description: "Create a task or to-do. Use when Sandy says 'remind me', 'add a task', 'to do', 'don't let me forget'.",
+    description: "Create a task or to-do. Use when User says 'remind me', 'add a task', 'to do', 'don't let me forget'.",
     input_schema: {
       type: 'object',
       properties: {
@@ -198,12 +198,12 @@ const TOOLS = [
   },
   {
     name: 'list_tasks',
-    description: "List Sandy's open tasks and to-dos.",
+    description: "List your open tasks and to-dos.",
     input_schema: { type: 'object', properties: {} }
   },
   {
     name: 'add_note',
-    description: "Save a quick note, thought, or journal entry. Use when Sandy says 'note:', 'journal:', 'aphorism:', or shares a thought to capture.",
+    description: "Save a quick note, thought, or journal entry. Use when User says 'note:', 'journal:', 'aphorism:', or shares a thought to capture.",
     input_schema: {
       type: 'object',
       properties: {
@@ -220,7 +220,7 @@ const TOOLS = [
   },
   {
     name: 'draft_email',
-    description: "Draft an email and save to Gmail Drafts — does NOT send. Use when Sandy says 'draft', 'write an email', 'prepare a reply', 'compose'. Sandy reviews in Gmail before sending.",
+    description: "Draft an email and save to Gmail Drafts — does NOT send. Use when User says 'draft', 'write an email', 'prepare a reply', 'compose'. Saves to Gmail Drafts for review before sending.",
     input_schema: {
       type: 'object',
       properties: {
@@ -233,7 +233,7 @@ const TOOLS = [
   },
   {
     name: 'get_briefing',
-    description: "Ask Linda to brief Sandy before a meeting or call. Use when Sandy says 'brief me', 'prep me for', 'what do I need to know before', or mentions an upcoming meeting. Linda will pull calendar context, relevant emails, and vault notes.",
+    description: "Ask Linda to brief the user before a meeting or call. Use when User says 'brief me', 'prep me for', 'what do I need to know before', or mentions an upcoming meeting. Linda will pull calendar context, relevant emails, and vault notes.",
     input_schema: {
       type: 'object',
       properties: {
@@ -245,7 +245,7 @@ const TOOLS = [
   },
   {
     name: 'media_digest',
-    description: "Get a curated digest of recent news from Sandy's RSS feeds. Use when Sandy asks for 'news', 'media', 'digest', 'feeds', 'what's happening'. Set force=true when Sandy says 'update media', 'refresh media', or 'fresh media'.",
+    description: "Get a curated digest of recent news from your RSS feeds. Use when asking for 'news', 'media', 'digest', 'feeds', 'what's happening'. Set force=true when User says 'update media', 'refresh media', or 'fresh media'.",
     input_schema: {
       type: 'object',
       properties: {
@@ -372,7 +372,7 @@ async function handleToolCall(toolName, toolInput, agentCtx) {
         ? await searchVault(toolInput.entity).catch(() => [])
         : []
       const result = await runLinda(
-        `Brief Sandy for: ${toolInput.meeting}`,
+        `Brief for: ${toolInput.meeting}`,
         { events, emails, vaultNotes: vaultResults, entity: toolInput.entity, priorAgent: agentCtx?.formatPriorResults?.() },
         agentCtx
       )
@@ -420,7 +420,7 @@ export async function runConcierge(userMessage, { channel = 'terminal' } = {}) {
     // Sticky agent — inject hint so MD routes correctly without needing name
     const sticky = getStickyAgent(channel)
     const stickyHint = sticky
-      ? `\n[Active agent context: Sandy was last talking to ${sticky}. Route to them unless message clearly changes topic or names another agent.]`
+      ? `\n[Active agent context: User was last talking to ${sticky}. Route to them unless message clearly changes topic or names another agent.]`
       : ''
 
     if (recent.length > 0) {
@@ -484,7 +484,7 @@ export async function runConcierge(userMessage, { channel = 'terminal' } = {}) {
     if (response.stop_reason === 'tool_use') {
       const toolUseBlocks = response.content.filter(b => b.type === 'tool_use')
 
-      // Send a heads-up for slow tools so Sandy knows it's working not broken
+      // Send a heads-up for slow tools so confirming it's working not broken
       const SLOW_TOOLS = {
         health_checkin: 'Checking in with Hubermann… ~30s',
         mind_checkin:   'Calling Freud… ~45s',

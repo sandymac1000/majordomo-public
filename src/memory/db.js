@@ -8,8 +8,8 @@
  *   events          — interaction log, all channels
  *   agent_memory    — agent KV store with Ebbinghaus decay fields
  *   token_budget    — daily token tracking + extensions
- *   facts           — Sandy's stable identity facts (seeded from config/user.json)
- *   sandy_prefs     — Sandy's preferences/style (seeded from config/user.json)
+ *   facts           — User stable identity facts (seeded from config/user.json)
+ *   sandy_prefs     — User preferences/style (seeded from config/user.json)
  *   whoop_history   — Whoop health time-series
  *   withings_history — Withings weight time-series
  */
@@ -191,23 +191,23 @@ export const loadAgentMemory = (agent_id, threshold = 0.1) => {
   }).sort((a, b) => b.retention - a.retention)
 }
 
-// --- Sandy profile (unified context for agent system prompts) ---
+// --- User profile (unified context for agent system prompts) ---
 
-export const getSandyProfile = () => {
+export const getUserProfile = () => {
   const facts   = db.prepare(`SELECT key, value FROM facts ORDER BY updated_at DESC`).all()
   const prefs   = db.prepare(`SELECT category, content FROM sandy_prefs ORDER BY confidence * frequency DESC`).all()
 
-  // Also load from sandy.json for roles/interests
+  // Also load from user.json for roles/interests
   let config = {}
   try {
-    config = JSON.parse(readFileSync(join(__dirname, '../../config/sandy.json'), 'utf8'))
+    config = JSON.parse(readFileSync(join(__dirname, '../../config/user.json'), 'utf8'))
   } catch { /* config not available */ }
 
-  let profile = '## Sandy\'s Profile\n\n'
+  let profile = '## User Profile\n\n'
 
   if (facts.length) {
     const factMap = Object.fromEntries(facts.map(f => [f.key, f.value]))
-    profile += `**Identity:** ${factMap.full_name || config.name || 'Sandy'}. `
+    profile += `**Identity:** ${factMap.full_name || config.name || 'User'}. `
     if (factMap.background) profile += `${factMap.background}. `
     if (factMap.location)   profile += `${factMap.location}. `
     profile += '\n\n'
@@ -245,12 +245,12 @@ export const trackTokens = (count) => {
   `).run(today, count, count)
 }
 
-// Load budget config from sandy.json
+// Load budget config from user.json
 let _budgetConfig = null
 function budgetConfig() {
   if (!_budgetConfig) {
     try {
-      const cfg = JSON.parse(readFileSync(join(__dirname, '../../config/sandy.json'), 'utf8'))
+      const cfg = JSON.parse(readFileSync(join(__dirname, '../../config/user.json'), 'utf8'))
       _budgetConfig = cfg.token_budget || {}
     } catch { _budgetConfig = {} }
   }

@@ -1,8 +1,8 @@
 # Majordomo
 
-A personal AI chief-of-staff running on a Mac Mini M-series in Scotland. Telegram is the primary mobile interface. A web console handles what Telegram can't: document ingestion, vault browsing, entity workspaces, soul file editing, and system diagnostics.
+A personal AI chief-of-staff running on a Mac Mini M-series. Telegram is the primary mobile interface. A web console handles what Telegram can't: document ingestion, vault browsing, entity workspaces, soul file editing, and system diagnostics.
 
-Built on Anthropic's Claude API with a hierarchical multi-agent architecture. Six named agents with distinct characters, memory that forgets biologically, and a concierge that enforces policy so Sandy doesn't have to.
+Built on Anthropic's Claude API with a hierarchical multi-agent architecture. Six named agents with distinct characters, memory that forgets biologically, and a concierge that enforces policy — you route nothing.
 
 Not a demo. Not a chatbot. A system designed for daily use by one person with a lot going on.
 
@@ -46,11 +46,11 @@ See `ARCHITECTURE.md` for the full system diagram and design rationale.
 | **MD** (Concierge) | Orchestrator, policy enforcer | Sonnet | Terse, routes intent, holds the budget |
 | **Hubermann** | Health coach | Sonnet | Evidence-based, rehab-aware, doesn't flatter |
 | **Freud** | Mind coach | Opus | Socratic, pushes back, won't let you avoid the hard thing |
-| **Linda** | Work secretary | Sonnet | Protects Sandy from idiots, makes Sandy shine |
+| **Linda** | Work secretary | Sonnet | Protects you from noise, makes you shine |
 | **Sean** | VC associate | Opus | Andreessen + Thiel + Graham in their early years, with humility |
 | **Media** | News curator | Haiku | 5 AI-promoted stories + 1 AI-adjacent summary |
 
-Agents are addressed by name on Telegram: "Freud: …", "brief me for the nPlan call", "what does Hubermann say about my sleep".
+Agents are addressed by name on Telegram: "Freud: …", "brief me for the board call", "what does Hubermann say about my sleep".
 
 ---
 
@@ -59,7 +59,7 @@ Agents are addressed by name on Telegram: "Freud: …", "brief me for the nPlan 
 Three tiers:
 
 **Tier 1 — Identity** (every agent system prompt)
-`config/sandy.json` + facts + preferences → `getSandyProfile()`
+`config/user.json` + facts + preferences → `getUserProfile()`
 
 **Tier 2 — Working memory** (Ebbinghaus forgetting curve)
 `agent_memory` table with `stability`, `access_count`, `last_accessed`. Memories fade with time; reinforcement on access grows stability. Below retention threshold → archived. Fading memories visible in System tab with one-click reinforce.
@@ -212,7 +212,7 @@ Majordomo understands natural language. Common patterns:
 | `move the 10am to 4pm` | Update calendar event |
 | `delete the Tuesday entry` | Delete calendar event |
 | `draft an email to X about Y` | Linda writes draft → Gmail Drafts |
-| `brief me for the nPlan call` | Linda pre-call briefing |
+| `brief me for the board call` | Linda pre-call briefing |
 | `note: …` | Appends to today's journal |
 | _(send a photo)_ | Claude Vision → Obsidian Inbox |
 | _(send a voice note)_ | Groq Whisper → concierge |
@@ -248,7 +248,7 @@ majordomo/
 ├── DECISIONS.md               # Architectural decision record
 ├── RESEARCH.md                # Novel research directions (Ebbinghaus + mentions)
 ├── config/
-│   ├── sandy.json             # Concierge policy, entities, tool grants
+│   ├── user.json             # Concierge policy, entities, tool grants
 │   ├── opml-feeds.xml         # 76 RSS feeds for media agent
 │   └── souls/                 # Agent soul files (character + model config)
 │       ├── concierge.md

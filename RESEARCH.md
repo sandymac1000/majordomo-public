@@ -139,11 +139,11 @@ An entity page is not stored — it is **computed** as the aggregated view of al
 
 **What this enables:**
 
-- "What do I know about nPlan?" → `SELECT * FROM mentions WHERE entities CONTAINS 'nPlan' ORDER BY retention DESC`
+- "What do I know about Acme Corp?" → `SELECT * FROM mentions WHERE entities CONTAINS 'Acme Corp' ORDER BY retention DESC`
 - Cross-entity graph: "who else is mentioned alongside Dev Amratia?" → entity co-mention graph
 - Temporal view: entity timeline from first mention to latest
 - Source-typed filtering: "only meetings, not news articles"
-- Agent attribution: "what has Sean filed about Lifebit vs. what Linda has filed"
+- Agent attribution: "what has Sean filed about Company X vs. what Linda has filed"
 
 ### Relationship to Paper 1
 
@@ -212,8 +212,8 @@ Majordomo is built for one person. The publishable version strips the person and
 |--------|-------------|
 | `config/sandy.json` entities | Generic `config/user.json` with example entities |
 | Soul file character bodies | Generic templates with clear customisation instructions |
-| Sandy-specific health thresholds | Configurable defaults |
-| `youruser` hardcoded paths | `$HOME` / `process.env.HOME` throughout |
+| User-specific health thresholds | Configurable defaults |
+| hardcoded paths | `$HOME` / `process.env.HOME` throughout |
 | Scottish directness references | "User's preferred communication style" |
 
 ### What to keep

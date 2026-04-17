@@ -15,7 +15,7 @@ import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const configPath = join(__dirname, 'config/sandy.json')
+const configPath = join(__dirname, 'config/user.json')
 const app = express()
 
 app.use(cors())
@@ -326,7 +326,7 @@ app.post('/api/work/ingest', upload.single('file'), async (req, res) => {
 
 // --- Calendar import ---
 
-// Phase 1: extract only — returns preview for Sandy to review
+// Phase 1: extract only — returns preview for you to review
 app.post('/api/work/calendar-extract', upload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' })
   try {

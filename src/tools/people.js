@@ -3,7 +3,7 @@
  *
  * People are entities of type "person" — same atomic primitive as organisations.
  * Vault: People/firstname-lastname.md with YAML frontmatter
- * Sandy's rule: capture relationship and role, not a CRM. No pipeline, no scoring.
+ * Rule: capture relationship and role — not a CRM. No pipeline, no scoring.
  *
  * Auto-population hooks (to wire up later):
  *   - Calendar event with attendee name → findOrCreatePerson()
@@ -15,7 +15,7 @@ import { readFileSync } from 'fs'
 import { join, dirname }  from 'path'
 import { fileURLToPath }  from 'url'
 import { writeNote, readNote, searchVault } from './obsidian.js'
-import { getSandyProfile }                   from '../memory/db.js'
+import { getUserProfile }                   from '../memory/db.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -46,7 +46,7 @@ created: ${today()}
 
 ## Context
 ${role ? `**Role:** ${role}` : ''}${org ? `  \n**Organisation:** [[${org}]]` : ''}
-**Relationship to Sandy:** ${relationship || 'contact'}
+**Relationship to user:** ${relationship || 'contact'}
 
 ## Notes
 ${notes || '_No notes yet._'}

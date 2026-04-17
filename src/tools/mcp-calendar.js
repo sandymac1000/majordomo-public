@@ -8,9 +8,9 @@ const server = new Server({ name: 'majordomo-calendar', version: '1.0.0' }, { ca
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({
   tools: [
-    { name: 'get_today_events', description: "Get Sandy's Google Calendar events for today", inputSchema: { type: 'object', properties: {} } },
-    { name: 'get_week_events', description: "Get Sandy's Google Calendar events for next 7 days", inputSchema: { type: 'object', properties: {} } },
-    { name: 'get_recent_emails', description: "Get recent emails from Sandy's Gmail inbox", inputSchema: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'number' } } } },
+    { name: 'get_today_events', description: "Get Your Google Calendar events for today", inputSchema: { type: 'object', properties: {} } },
+    { name: 'get_week_events', description: "Get Your Google Calendar events for next 7 days", inputSchema: { type: 'object', properties: {} } },
+    { name: 'get_recent_emails', description: "Get recent emails from Your Gmail inbox", inputSchema: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'number' } } } },
   ]
 }))
 

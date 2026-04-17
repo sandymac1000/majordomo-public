@@ -1,7 +1,7 @@
 /**
  * telegram-webhook.js — Telegram Bot webhook handler
  *
- * Receives messages from Sandy via Telegram.
+ * Receives messages via Telegram.
  * Mirrors the WhatsApp webhook pattern exactly:
  *   - Immediate 200 response (Telegram requires this)
  *   - Budget extension on 'more'
@@ -27,7 +27,7 @@ router.post('/webhook/telegram', express.json(), async (req, res) => {
 
   const fromId  = message.chat?.id?.toString()
 
-  // Only respond to Sandy's configured chat ID
+  // Only respond to the configured chat ID
   if (fromId !== process.env.TELEGRAM_CHAT_ID) {
     console.log(`Telegram: ignored message from unknown chat ${fromId}`)
     return
@@ -54,7 +54,7 @@ router.post('/webhook/telegram', express.json(), async (req, res) => {
         `Title: ${result.title}`,
         result.summary ? `Summary: ${result.summary}` : '',
         result.keyPoints?.length ? `Key points:\n${result.keyPoints.map(p => `- ${p}`).join('\n')}` : '',
-        caption ? `\nSandy's instruction: "${caption}"` : '',
+        caption ? `\nUser's instruction: "${caption}"` : '',
       ].filter(Boolean).join('\n')
 
       await runConcierge(conciergeMsg, { channel: 'telegram' }).catch(async e => {
@@ -132,7 +132,7 @@ router.post('/webhook/telegram', express.json(), async (req, res) => {
   logEvent('user', 'telegram', text, text)
   await sendTelegram('⏳').catch(() => {})
 
-  // 90 second timeout — if concierge hangs, tell Sandy rather than leaving them waiting
+  // 90 second timeout — if concierge hangs, notify the user rather than leaving them waiting
   const timeout = new Promise((_, reject) =>
     setTimeout(() => reject(new Error('Concierge timed out after 90s')), 90000)
   )

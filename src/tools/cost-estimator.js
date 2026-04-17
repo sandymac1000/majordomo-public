@@ -38,7 +38,7 @@ const RATES = {
 
 const GBP_PER_USD        = 0.79
 const CHARS_PER_TOKEN    = 4
-const SYSTEM_PROMPT_TOKENS = 1500  // soul + Sandy profile (prompt-cached)
+const SYSTEM_PROMPT_TOKENS = 1500  // soul + user profile (prompt-cached)
 const CACHE_HIT_RATE     = 0.85    // stable system prompts hit cache most of the time
 
 // --- Output token priors by task type ---

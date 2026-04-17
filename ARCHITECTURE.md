@@ -4,9 +4,9 @@
 
 Four principles drove every decision:
 
-1. **The interface is already open.** Telegram is always in Sandy's pocket. No new app. Handles text, voice, photos, and URLs natively — the full capture surface.
+1. **The interface is already open.** Telegram is always in your pocket. No new app. Handles text, voice, photos, and URLs natively — the full capture surface.
 2. **The Mac Mini is the server.** Local compute, local storage, no cloud hosting costs, no vendor lock-in on the agent runtime. Tailscale makes it accessible from anywhere.
-3. **Agents are staff, not features.** Each agent has a name, a character, a defined role, a token budget, and tool grants. The Concierge enforces policy. Sandy doesn't route — MD does.
+3. **Agents are staff, not features.** Each agent has a name, a character, a defined role, a token budget, and tool grants. The Concierge enforces policy — you route nothing.
 4. **Memory is earned.** Memories decay with time and strengthen with use. Nothing is kept forever by default. Nothing is discarded without visibility.
 
 ---
@@ -29,7 +29,7 @@ graph TB
     end
 
     subgraph Network["Network Layer"]
-        TS[Tailscale\nalexanders-mac-mini.tail*.ts.net]
+        TS[Tailscale\nyour-machine.your-tailnet.ts.net]
         CF[Cloudflare tunnel\n→ Obsidian :27123]
     end
 
@@ -43,9 +43,9 @@ graph TB
 
     subgraph Concierge["MD — Concierge"]
         SOUL_MD[soul: concierge.md\nSonnet · 1024 tok]
-        POLICY[Policy layer\nsandy.json]
+        POLICY[Policy layer\nuser.json]
         ROUTER[Intent classifier\nsticky agent lookup]
-        CTX[AgentContext\nbudget · priorResults · sandyState]
+        CTX[AgentContext\nbudget · priorResults · userState]
     end
 
     subgraph Agents["Named Agents"]
@@ -61,7 +61,7 @@ graph TB
     end
 
     subgraph Memory["Memory — Three Tiers"]
-        TIER1["Tier 1: Identity\nsandy.json + facts + prefs\n→ getSandyProfile()"]
+        TIER1["Tier 1: Identity\nuser.json + facts + prefs\n→ getUserProfile()"]
         TIER2["Tier 2: Working memory\nagent_memory (SQLite)\nEbbinghaus: stability · access_count\nretention = e^(−t/S)"]
         TIER3["Tier 3: Knowledge graph\nObsidian vault\nEntities/ · People/ · Inbox/ · Prompts/"]
     end
@@ -195,7 +195,7 @@ aliases: [freud, mind coach, mc]
 [Character body — system prompt content]
 ```
 
-The stable `soul.body + getSandyProfile()` block is marked `cache_control: {type: 'ephemeral'}` for prompt caching. The dynamic date + budget suffix appended per-request does not bust the cache.
+The stable `soul.body + getUserProfile()` block is marked `cache_control: {type: 'ephemeral'}` for prompt caching. The dynamic date + budget suffix appended per-request does not bust the cache.
 
 Soul files are editable live in the System tab — changes take effect on the next message.
 
@@ -209,7 +209,7 @@ agentCtx = {
   channel,              // 'telegram' | 'whatsapp' | 'web' | 'terminal'
   budgetRemaining,      // live: getEffectiveBudgetLimit() - getTodayTokens()
   priorResults,         // Map<agentName, result>
-  sandyState,           // from getSandyProfile()
+  userState,           // from getUserProfile()
   addResult(agent, result),
   formatPriorResults(),
   snapshot()
@@ -228,7 +228,7 @@ After a health, mind, VC, or Linda interaction, the active agent is stored in `c
 channel TEXT PRIMARY KEY, active_agent TEXT, last_message INTEGER  -- Unix ms
 ```
 
-Subsequent messages on the same channel route to the sticky agent for 30 minutes without a Claude routing call (zero tokens). Sandy says `md` or `reset` to clear.
+Subsequent messages on the same channel route to the sticky agent for 30 minutes without a Claude routing call (zero tokens). Say `md` or `reset` to clear.
 
 Timestamps stored as Unix milliseconds (not SQLite `datetime('now')`) to avoid BST timezone bugs.
 
@@ -247,7 +247,7 @@ Three capture modes from Telegram, all landing in Obsidian:
 
 After photo capture, extracted content is passed directly to the concierge — no vault indexing delay before follow-up actions ("use that to draft the email" works immediately).
 
-Entity detection: caption scanned against `sandy.json` entity names. Matched entities auto-linked in note frontmatter.
+Entity detection: caption scanned against `user.json` entity names. Matched entities auto-linked in note frontmatter.
 
 ---
 
@@ -260,7 +260,7 @@ Entity detection: caption scanned against `sandy.json` entity names. Matched ent
 name: "Dev Amratia"
 type: person
 role: "CEO"
-org: "nPlan"
+org: "Acme Corp"
 relationship: "board"
 touch_count: 3
 last_touched: 2026-04-17
@@ -280,7 +280,7 @@ Not a CRM. No pipeline, no scoring. Captures relationship context that would oth
 
 ### Telegram inbound
 ```
-1. Sandy sends message (text / photo / voice / URL)
+1. User sends message (text / photo / voice / URL)
 2. Telegram POSTs to /webhook/telegram (Tailscale)
 3. Server responds 200 immediately
 4. Photo/voice/URL: handled in capture pipeline
@@ -351,7 +351,7 @@ Budget visible in the web console pill (e.g. `72% · £0.91`) and checked before
 
 The current architecture is deliberately single-user, single-machine. Extension points:
 
-- **Multi-user:** Replace `config/sandy.json` with per-user config in SQLite. Add auth to web console.
+- **Multi-user:** Replace `config/user.json` with per-user config in SQLite. Add auth to web console.
 - **Shared entity graph:** Move from per-user Obsidian vault to a shared Kuzu graph DB (embeddable, no server). Enables team fork — see `RESEARCH.md`.
 - **Richer memory:** pgvector over vault notes for semantic search. SQLite handles working memory; vector index handles knowledge retrieval.
 - **Agent parallelism:** Concierge is currently sequential. Parallel `tool_use` is architecturally supported — the `AgentContext.priorResults` map handles result threading.
