@@ -1,0 +1,15 @@
+.env
+node_modules/
+*.sqlite
+.DS_Store
+credentials.json
+token.json
+config/user.json
+whoop-token.json
+withings-token.json
+certs/
+
+# Personal config — never commit
+config/sandy.json
+certs/
+.env

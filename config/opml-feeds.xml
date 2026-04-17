@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Majordomo Media Feeds — Your Name</title>
+    <dateCreated>2026-04-16</dateCreated>
+  </head>
+  <body>
+    <outline text="Surviving 2015 Feeds" title="Surviving 2015 Feeds">
+      <outline type="rss" text="Startup Lawyer" title="Startup Lawyer" xmlUrl="http://feeds.feedburner.com/thestartuplawyer"/>
+      <outline type="rss" text="Paul Graham: Essays" title="Paul Graham: Essays" xmlUrl="http://www.aaronsw.com/2002/feeds/pgessays.rss"/>
+      <outline type="rss" text="Venture Hacks" title="Venture Hacks" xmlUrl="http://feeds.venturehacks.com/venturehacks"/>
+      <outline type="rss" text="This is going to be BIG..." title="This is going to be BIG..." xmlUrl="http://feeds.feedburner.com/thisisgoingtobebig"/>
+      <outline type="rss" text="AVC" title="AVC" xmlUrl="http://feeds.feedburner.com/AVc"/>
+      <outline type="rss" text="Feld Thoughts" title="Feld Thoughts" xmlUrl="http://feeds.feedburner.com/FeldThoughts?format=xml"/>
+      <outline type="rss" text="McInBlog" title="McInBlog" xmlUrl="http://feeds.feedburner.com/Mcinblog?format=xml"/>
+      <outline type="rss" text="Burnham's Beat" title="Burnham's Beat" xmlUrl="http://feeds.feedburner.com/BurnhamsBeat"/>
+      <outline type="rss" text="Who Has Time For This?" title="Who Has Time For This?" xmlUrl="http://whohastimeforthis.blogspot.com/feeds/posts/default"/>
+      <outline type="rss" text="Seeing Both Sides" title="Seeing Both Sides" xmlUrl="http://feeds.feedburner.com/typepad/nqcX"/>
+      <outline type="rss" text="Life With Alacrity" title="Life With Alacrity" xmlUrl="http://feeds.feedburner.com/LifeWithAlacrity"/>
+      <outline type="rss" text="AVC" title="AVC" xmlUrl="http://feeds.feedburner.com/AVc?format=xml"/>
+      <outline type="rss" text="First Round Capital Review" title="First Round Capital Review" xmlUrl="http://feeds.feedburner.com/redeyevc"/>
+      <outline type="rss" text="Occam's Razor by Avinash Kaushik" title="Occam's Razor by Avinash Kaushik" xmlUrl="http://feeds.feedburner.com/OccamsRazorByAvinash"/>
+      <outline type="rss" text="For Entrepreneurs Blog" title="For Entrepreneurs Blog" xmlUrl="http://feeds.feedburner.com/forentrepreneurs/"/>
+      <outline type="rss" text="The Angel VC" title="The Angel VC" xmlUrl="http://christophjanz.blogspot.com/feeds/posts/default"/>
+      <outline type="rss" text="Guy Kawasaki" title="Guy Kawasaki" xmlUrl="http://feeds.feedburner.com/guykawasaki/Gypm"/>
+      <outline type="rss" text="Noobpreneur.com" title="Noobpreneur.com" xmlUrl="http://feeds.feedburner.com/noobpreneur"/>
+      <outline type="rss" text="TheFunded.com" title="TheFunded.com" xmlUrl="http://feeds.feedburner.com/TheFunded"/>
+      <outline type="rss" text="Startup Meme" title="Startup Meme" xmlUrl="http://feeds.feedburner.com/StartupMeme"/>
+      <outline type="rss" text="Lessons Learned" title="Lessons Learned" xmlUrl="http://feeds.feedburner.com/startup/lessons/learned"/>
+      <outline type="rss" text="Fast Company" title="Fast Company" xmlUrl="http://feeds.feedburner.com/fastcompany/headlines"/>
+      <outline type="rss" text="EpicLaunch" title="EpicLaunch" xmlUrl="http://feeds2.feedburner.com/epiclaunch"/>
+      <outline type="rss" text="Small Business Labs" title="Small Business Labs" xmlUrl="http://feeds.feedburner.com/SmallBizLabs"/>
+      <outline type="rss" text="Escape From Cubicle Nation" title="Escape From Cubicle Nation" xmlUrl="http://feeds2.feedburner.com/EscapeFromCubicleNation"/>
+      <outline type="rss" text="TED Blog" title="TED Blog" xmlUrl="http://feeds.feedburner.com/tedblog"/>
+      <outline type="rss" text="Quick Sprout" title="Quick Sprout" xmlUrl="http://feeds.feedburner.com/Quicksprout"/>
+      <outline type="rss" text="Bothsides of the Table" title="Bothsides of the Table" xmlUrl="http://feeds.feedburner.com/BothSidesOfTheTable"/>
+      <outline type="rss" text="Entrepreneur: Startup" title="Entrepreneur: Startup" xmlUrl="http://feeds.feedburner.com/entrepreneur/startingabusiness.rss"/>
+      <outline type="rss" text="Rise of the Innerpreneur" title="Rise of the Innerpreneur" xmlUrl="http://feeds.feedburner.com/RiseOfTheInnerpreneur"/>
+      <outline type="rss" text="Startup Company Lawyer" title="Startup Company Lawyer" xmlUrl="http://feeds.feedburner.com/startupcompanylawyer"/>
+      <outline type="rss" text="Marie Forleo" title="Marie Forleo" xmlUrl="http://feeds.feedburner.com/marieforleo/NQhf"/>
+      <outline type="rss" text="Tech Cocktail" title="Tech Cocktail" xmlUrl="http://feeds.feedburner.com/techcocktail"/>
+      <outline type="rss" text="Entrepreneur" title="Entrepreneur" xmlUrl="http://feeds.feedburner.com/entrepreneur/latest"/>
+      <outline type="rss" text="OkDork.com" title="OkDork.com" xmlUrl="http://feeds.feedburner.com/okdork/tZRC"/>
+      <outline type="rss" text="Sramana Mitra" title="Sramana Mitra" xmlUrl="http://feeds.feedburner.com/sramanamitra"/>
+      <outline type="rss" text="Ars Technica" title="Ars Technica" xmlUrl="http://feeds.arstechnica.com/arstechnica/index/"/>
+      <outline type="rss" text="HBR.org" title="HBR.org" xmlUrl="http://feeds.harvardbusiness.org/harvardbusiness"/>
+      <outline type="rss" text="HBR.org" title="HBR.org" xmlUrl="http://feeds.harvardbusiness.org/harvardbusiness/"/>
+      <outline type="rss" text="Jonathan Fields" title="Jonathan Fields" xmlUrl="http://www.jonathanfields.com/feed/"/>
+      <outline type="rss" text="Dutiee" title="Dutiee" xmlUrl="http://www.dutiee.com/feed"/>
+      <outline type="rss" text="YSN | Your Success Now" title="YSN | Your Success Now" xmlUrl="http://ysn.com/feed/"/>
+      <outline type="rss" text="Entrepreneurship – Real-time chat for online hiring &amp; networking" title="Entrepreneurship – Real-time chat for online hiring &amp; networking" xmlUrl="http://blog.brazencareerist.com/category/entrepreneurship-2/feed/"/>
+      <outline type="rss" text="Comments on: Blog" title="Comments on: Blog" xmlUrl="http://blog.brazencareerist.com/feed/"/>
+      <outline type="rss" text="Pando latest articles" title="Pando latest articles" xmlUrl="http://pandodaily.com/feed"/>
+      <outline type="rss" text="Get Elastic Ecommerce Blog" title="Get Elastic Ecommerce Blog" xmlUrl="http://feeds.feedburner.com/getelastic"/>
+      <outline type="rss" text="TechSpot" title="TechSpot" xmlUrl="http://feeds.feedburner.com/techspot/news"/>
+      <outline type="rss" text="TEDTalks (video)" title="TEDTalks (video)" xmlUrl="http://feeds.feedburner.com/TEDTalks_video"/>
+    </outline>
+    <outline text="New Feeds 2026" title="New Feeds 2026">
+      <outline type="rss" text="pmarca (Marc Andreessen)" title="pmarca (Marc Andreessen)" xmlUrl="https://pmarca.substack.com/feed"/>
+      <outline type="rss" text="Benedict Evans" title="Benedict Evans" xmlUrl="https://www.ben-evans.com/benedictevans/rss.xml"/>
+      <outline type="rss" text="Stratechery (Ben Thompson)" title="Stratechery (Ben Thompson)" xmlUrl="https://stratechery.com/feed/"/>
+      <outline type="rss" text="Import AI (Jack Clark)" title="Import AI (Jack Clark)" xmlUrl="https://importai.substack.com/feed"/>
+      <outline type="rss" text="The Diff (Byrne Hobart)" title="The Diff (Byrne Hobart)" xmlUrl="https://www.thediff.co/feed"/>
+      <outline type="rss" text="Gwern.net" title="Gwern.net" xmlUrl="https://www.gwern.net/feed"/>
+      <outline type="rss" text="LessWrong" title="LessWrong" xmlUrl="https://www.lesswrong.com/feed.xml"/>
+      <outline type="rss" text="BAIR Blog" title="BAIR Blog" xmlUrl="https://bair.berkeley.edu/blog/feed.xml"/>
+      <outline type="rss" text="The Gradient" title="The Gradient" xmlUrl="https://thegradient.pub/rss/"/>
+      <outline type="rss" text="Quanta Magazine" title="Quanta Magazine" xmlUrl="https://www.quantamagazine.org/feed/"/>
+      <outline type="rss" text="New Scientist" title="New Scientist" xmlUrl="https://www.newscientist.com/feed/home/"/>
+      <outline type="rss" text="The Economist Science" title="The Economist Science" xmlUrl="https://www.economist.com/science-and-technology/rss.xml"/>
+      <outline type="rss" text="The Economist Finance" title="The Economist Finance" xmlUrl="https://www.economist.com/finance-and-economics/rss.xml"/>
+      <outline type="rss" text="FT Artificial Intelligence" title="FT Artificial Intelligence" xmlUrl="https://www.ft.com/artificial-intelligence?format=rss"/>
+      <outline type="rss" text="VentureBeat AI" title="VentureBeat AI" xmlUrl="https://venturebeat.com/category/ai/feed/"/>
+      <outline type="rss" text="arXiv cs.AI" title="arXiv cs.AI" xmlUrl="https://rss.arxiv.org/rss/cs.AI"/>
+      <outline type="rss" text="arXiv cs.LG" title="arXiv cs.LG" xmlUrl="https://rss.arxiv.org/rss/cs.LG"/>
+      <outline type="rss" text="arXiv cond-mat" title="arXiv cond-mat" xmlUrl="https://rss.arxiv.org/rss/cond-mat"/>
+      <outline type="rss" text="USV Blog" title="USV Blog" xmlUrl="https://blog.usv.com/feed"/>
+      <outline type="rss" text="a16z" title="a16z" xmlUrl="https://a16z.com/feed/"/>
+      <outline type="rss" text="Anthropic News" title="Anthropic News" xmlUrl="https://www.anthropic.com/rss.xml"/>
+      <outline type="rss" text="Hacker News Best" title="Hacker News Best" xmlUrl="https://hnrss.org/best"/>
+      <outline type="rss" text="Nature Physics" title="Nature Physics" xmlUrl="https://www.nature.com/nphys.rss"/>
+      <outline type="rss" text="MIT Technology Review" title="MIT Technology Review" xmlUrl="https://www.technologyreview.com/feed/"/>
+      <outline type="rss" text="Yachting World" title="Yachting World" xmlUrl="https://www.yachtingworld.com/feed"/>
+      <outline type="rss" text="Practical Boat Owner" title="Practical Boat Owner" xmlUrl="https://www.pbo.co.uk/feed"/>
+      <outline type="rss" text="r/MachineLearning" title="r/MachineLearning" xmlUrl="https://www.reddit.com/r/MachineLearning/.rss"/>
+      <outline type="rss" text="r/venturecapital" title="r/venturecapital" xmlUrl="https://www.reddit.com/r/venturecapital/.rss"/>
+    </outline>
+    <outline text="Podcasts" title="Podcasts">
+      <outline type="rss" text="The Cognitive Revolution" title="The Cognitive Revolution" xmlUrl="https://feeds.simplecast.com/oe3xhXoa"/>
+      <outline type="rss" text="All-In Podcast" title="All-In Podcast" xmlUrl="https://feeds.megaphone.fm/all-in"/>
+      <outline type="rss" text="a16z Podcast" title="a16z Podcast" xmlUrl="https://a16z.com/podcasts/feed/"/>
+      <outline type="rss" text="The a16z Show" title="The a16z Show" xmlUrl="https://feeds.simplecast.com/RGY_pqAm"/>
+      <outline type="rss" text="Cautionary Tales (Tim Harford)" title="Cautionary Tales (Tim Harford)" xmlUrl="https://feeds.megaphone.fm/cautionarytales"/>
+      <outline type="rss" text="Dwarkesh Podcast" title="Dwarkesh Podcast" xmlUrl="https://www.dwarkesh.com/podcast.rss"/>
+      <outline type="rss" text="Empire: World History" title="Empire: World History" xmlUrl="https://feeds.acast.com/public/shows/empire"/>
+      <outline type="rss" text="Full Disclosure with James O'Brien" title="Full Disclosure with James O'Brien" xmlUrl="https://feeds.acast.com/public/shows/full-disclosure-with-james-o-brien"/>
+      <outline type="rss" text="HBR IdeaCast" title="HBR IdeaCast" xmlUrl="https://feeds.harvardbusiness.org/harvardbusiness/ideacast"/>
+      <outline type="rss" text="How I Built This (Guy Raz)" title="How I Built This (Guy Raz)" xmlUrl="https://feeds.npr.org/510313/podcast.xml"/>
+      <outline type="rss" text="Huberman Lab" title="Huberman Lab" xmlUrl="https://feeds.megaphone.fm/hubermanlab"/>
+      <outline type="rss" text="Invest Like the Best (Patrick O'Shaughnessy)" title="Invest Like the Best (Patrick O'Shaughnessy)" xmlUrl="https://feeds.megaphone.fm/investlikethebest"/>
+      <outline type="rss" text="Maintenance Phase" title="Maintenance Phase" xmlUrl="https://feeds.buzzsprout.com/1411126.rss"/>
+      <outline type="rss" text="Maul or Nothing" title="Maul or Nothing" xmlUrl="https://feeds.acast.com/public/shows/maul-or-nothing"/>
+      <outline type="rss" text="Modern Wisdom" title="Modern Wisdom" xmlUrl="https://feeds.acast.com/public/shows/modern-wisdom"/>
+      <outline type="rss" text="Never Strays Far" title="Never Strays Far" xmlUrl="https://feeds.acast.com/public/shows/never-strays-far"/>
+      <outline type="rss" text="On The Media (WNYC)" title="On The Media (WNYC)" xmlUrl="https://feeds.wnyc.org/onthemedia"/>
+      <outline type="rss" text="Page 94: The Private Eye Podcast" title="Page 94: The Private Eye Podcast" xmlUrl="https://feeds.acast.com/public/shows/page-94-the-private-eye-podcast"/>
+      <outline type="rss" text="Radiolab" title="Radiolab" xmlUrl="https://feeds.wnyc.org/radiolab"/>
+      <outline type="rss" text="Rosebud with Gyles Brandreth" title="Rosebud with Gyles Brandreth" xmlUrl="https://feeds.acast.com/public/shows/rosebud"/>
+      <outline type="rss" text="Short Briefings on Long Term Thinking" title="Short Briefings on Long Term Thinking" xmlUrl="https://feeds.acast.com/public/shows/short-briefings-on-long-term-thinking"/>
+      <outline type="rss" text="Song Exploder" title="Song Exploder" xmlUrl="https://feeds.megaphone.fm/songexploder"/>
+      <outline type="rss" text="StarTalk (Neil deGrasse Tyson)" title="StarTalk (Neil deGrasse Tyson)" xmlUrl="https://feeds.megaphone.fm/startalk"/>
+      <outline type="rss" text="The Blindboy Podcast" title="The Blindboy Podcast" xmlUrl="https://feeds.acast.com/public/shows/blindboy"/>
+      <outline type="rss" text="The Drive (Peter Attia)" title="The Drive (Peter Attia)" xmlUrl="https://feeds.megaphone.fm/thedrive"/>
+      <outline type="rss" text="The Infinite Monkey Cage" title="The Infinite Monkey Cage" xmlUrl="https://podcasts.files.bbci.co.uk/b00snr0w.rss"/>
+      <outline type="rss" text="The New Yorker Radio Hour" title="The New Yorker Radio Hour" xmlUrl="https://feeds.wnyc.org/newyorkerradiohour"/>
+      <outline type="rss" text="The Rest is Entertainment" title="The Rest is Entertainment" xmlUrl="https://feeds.acast.com/public/shows/the-rest-is-entertainment"/>
+      <outline type="rss" text="The Rest is Politics" title="The Rest is Politics" xmlUrl="https://feeds.acast.com/public/shows/the-rest-is-politics"/>
+      <outline type="rss" text="The Rest is Politics: Leading" title="The Rest is Politics: Leading" xmlUrl="https://feeds.acast.com/public/shows/the-rest-is-politics-leading"/>
+      <outline type="rss" text="The Rest is Politics: US" title="The Rest is Politics: US" xmlUrl="https://feeds.acast.com/public/shows/the-rest-is-politics-us"/>
+      <outline type="rss" text="The Tim Ferriss Show" title="The Tim Ferriss Show" xmlUrl="https://rss.art19.com/tim-ferriss-show"/>
+    </outline>
+  </body>
+</opml>

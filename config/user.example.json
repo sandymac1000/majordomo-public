@@ -1,0 +1,14 @@
+{
+  "facts": {
+    "full_name": "Your Name",
+    "location": "Your City, Country",
+    "roles": "Your job title and organisation",
+    "background": "Your professional background in one sentence",
+    "time_allocation": "e.g. 60% work, 20% family, 20% personal"
+  },
+  "preferences": [
+    {"category": "communication", "content": "How you like to receive information e.g. terse, detailed, bullet points"},
+    {"category": "work", "content": "How you prioritise e.g. flag urgent items first"},
+    {"category": "personal", "content": "Interests or context useful for recommendations"}
+  ]
+}

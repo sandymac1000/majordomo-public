@@ -1,0 +1,150 @@
+import Anthropic from '@anthropic-ai/sdk'
+import { trackTokens, logEvent, getPreference, setPreference, getSandyProfile, loadAgentMemory } from '../memory/db.js'
+import { loadSoul } from '../memory/soul.js'
+
+const AGENT_ID = 'mind_coach'
+
+function buildSystemPrompt() {
+  const soul    = loadSoul('mind-coach')
+  const profile = getSandyProfile()
+  return [
+    { type: 'text', text: `${soul.body}\n\n---\n\n${profile}`, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: `Today's date is ${new Date().toISOString().slice(0, 10)}.` },
+  ]
+}
+
+const client = new Anthropic()
+
+const TOOLS = [
+  {
+    name: 'load_memory',
+    description: 'Load all stored mind coach memory — frames that worked, recurring themes, current pressures',
+    input_schema: { type: 'object', properties: {} }
+  },
+  {
+    name: 'save_memory',
+    description: 'Save an observation or learned pattern about Sandy to persistent memory',
+    input_schema: {
+      type: 'object',
+      properties: {
+        key: {
+          type: 'string',
+          description: 'e.g. recurring_themes, effective_frames, current_pressures, session_notes'
+        },
+        value: {
+          type: 'string',
+          description: 'Value to store'
+        }
+      },
+      required: ['key', 'value']
+    }
+  },
+  {
+    name: 'get_health_context',
+    description: 'Get a brief summary of recent health data to inform the coaching context',
+    input_schema: { type: 'object', properties: {} }
+  }
+]
+
+async function handleTool(name, input) {
+  switch (name) {
+    case 'load_memory': {
+      // Load with Ebbinghaus retention scores — fading memories flagged
+      const memories = loadAgentMemory(AGENT_ID)
+      const shared   = loadAgentMemory('shared')
+      const healthMem = loadAgentMemory('health')
+
+      const active  = memories.filter(m => !m.fading)
+      const fading  = memories.filter(m => m.fading)
+
+      // Safe parse — values may be plain text strings or JSON objects
+      const safeParse = v => { try { return JSON.parse(v) } catch { return v } }
+
+      const mem = {}
+      for (const m of active) mem[m.key] = safeParse(m.value)
+
+      // Cross-agent: health rehab phase + shared signals
+      for (const m of [...healthMem, ...shared]) {
+        if (!mem[m.key]) mem[`context_${m.key}`] = safeParse(m.value)
+      }
+
+      let result = Object.keys(mem).length
+        ? JSON.stringify(mem)
+        : 'No memory stored yet. First session — observe and learn.'
+
+      if (fading.length) {
+        result += `\n\n[Fading memories (low retention): ${fading.map(m => m.key).join(', ')}]`
+      }
+      return result
+    }
+
+    case 'save_memory': {
+      setPreference(AGENT_ID, input.key, input.value)
+      return `Saved: ${input.key}`
+    }
+
+    case 'get_health_context': {
+      // Pull recent Whoop data as context without importing the full health agent
+      try {
+        const { getLatestWhoop, getWhoopStats } = await import('../tools/health-queries.js')
+        const latest = getLatestWhoop()
+        const stats7 = getWhoopStats(7)
+        return JSON.stringify({ latest, last_7_day_avg: stats7 })
+      } catch {
+        return 'Health data unavailable'
+      }
+    }
+
+    default: return 'Unknown tool'
+  }
+}
+
+export async function runMindCoach(query, context = {}) {
+  console.log('\n🧠 Mind Coach initialising...')
+
+  // Support both legacy { fromConcierge } and new AgentContext
+  const priorContext = context.formatPriorResults?.() ?? ''
+  const conciergeNote = context.fromConcierge ? `\n\nContext from Concierge: ${context.fromConcierge}` : ''
+  const contextNote = priorContext || conciergeNote
+
+  const messages = [{ role: 'user', content: query + contextNote }]
+
+  while (true) {
+    const response = await client.messages.create({
+      model: loadSoul('mind-coach').model,
+      max_tokens: loadSoul('mind-coach').max_tokens,
+      system: buildSystemPrompt(),
+      tools: TOOLS,
+      messages,
+    })
+
+    const tokens = response.usage.input_tokens + response.usage.output_tokens
+    trackTokens(tokens)
+
+    if (response.stop_reason === 'end_turn') {
+      const text = response.content.find(b => b.type === 'text')?.text || ''
+      logEvent(AGENT_ID, 'chat', text.slice(0, 200))
+      console.log('\n🧠 Mind Coach done.')
+      return text
+    }
+
+    if (response.stop_reason === 'tool_use') {
+      const toolBlocks = response.content.filter(b => b.type === 'tool_use')
+      const results = await Promise.all(toolBlocks.map(async b => {
+        console.log(`  ⚙️  mind:${b.name}(${JSON.stringify(b.input)})`)
+        const result = await handleTool(b.name, b.input)
+        return { type: 'tool_result', tool_use_id: b.id, content: result }
+      }))
+      messages.push({ role: 'assistant', content: response.content })
+      messages.push({ role: 'user', content: results })
+      continue
+    }
+
+    break
+  }
+}
+
+// Legacy shim for concierge compatibility
+export async function mindCheckin(context) {
+  return { summary: await runMindCoach(context || 'Brief check-in. Load memory first. How am I doing?') }
+}
