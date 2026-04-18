@@ -207,12 +207,12 @@ function DashboardChat() {
         { role: 'agent', text: r.summary?.split(' → ')?.[1] || r.summary || '' },
       ]).filter(m => m.text)
       if (hist.length === 0) {
-        setMessages([{ role: 'agent', text: 'Good day, Sandy. Majordomo is online. What do you need?' }])
+        setMessages([{ role: 'agent', text: 'Good day. Majordomo is online. What do you need?' }])
       } else {
         setMessages(hist)
       }
     }).catch(() => {
-      setMessages([{ role: 'agent', text: 'Good day, Sandy. Majordomo is online. What do you need?' }])
+      setMessages([{ role: 'agent', text: 'Good day. Majordomo is online. What do you need?' }])
     })
   }, [])
 
@@ -693,7 +693,7 @@ function Ingest() {
           <textarea
             value={instruction}
             onChange={e => setInstruction(e.target.value)}
-            placeholder="e.g. This is the nPlan board pack — prep my notes for Tuesday"
+            placeholder="e.g. This is the Q3 board pack — prep my notes for Tuesday"
             style={{
               width: '100%', minHeight: '100px', padding: '12px 16px',
               fontFamily: 'Georgia, serif', fontSize: '16px', lineHeight: 1.6,
@@ -831,7 +831,7 @@ function Research() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', height: '100%' }}>
       <div>
-        <div style={sectionLabel}>VC Research — Twin Path Ventures</div>
+        <div style={sectionLabel}>VC Research</div>
         <div style={{ display: 'flex', gap: '12px' }}>
           <input
             value={topic} onChange={e => setTopic(e.target.value)}

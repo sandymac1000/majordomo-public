@@ -140,7 +140,7 @@ An entity page is not stored — it is **computed** as the aggregated view of al
 **What this enables:**
 
 - "What do I know about Acme Corp?" → `SELECT * FROM mentions WHERE entities CONTAINS 'Acme Corp' ORDER BY retention DESC`
-- Cross-entity graph: "who else is mentioned alongside Dev Amratia?" → entity co-mention graph
+- Cross-entity graph: "who else is mentioned alongside this person?" → entity co-mention graph
 - Temporal view: entity timeline from first mention to latest
 - Source-typed filtering: "only meetings, not news articles"
 - Agent attribution: "what has Sean filed about Company X vs. what Linda has filed"

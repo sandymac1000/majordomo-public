@@ -257,7 +257,7 @@ Entity detection: caption scanned against `user.json` entity names. Matched enti
 
 ```yaml
 ---
-name: "Dev Amratia"
+name: "Example Person"
 type: person
 role: "CEO"
 org: "Acme Corp"
