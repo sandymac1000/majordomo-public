@@ -1,0 +1,100 @@
+{
+  "_comment": "Majordomo user configuration. Copy this to sandy.json and customise.",
+
+  "name": "Your Name",
+  "email": "your.email@gmail.com",
+  "timezone": "Europe/London",
+
+  "profile": {
+    "role": "Your role / background",
+    "style": "How you like to communicate — terse, detailed, formal, casual",
+    "context": "Any context agents should always know (health constraints, current projects, etc.)"
+  },
+
+  "token_budget": {
+    "daily_limit": 100000,
+    "warn_at": 80000,
+    "hard_stop_at": 100000,
+    "extension_amount": 50000
+  },
+
+  "tool_policies": {
+    "health_checkin":  { "max_tokens_per_call": 2000, "max_calls_per_day": 10, "confirm": false },
+    "mind_checkin":    { "max_tokens_per_call": 2000, "max_calls_per_day": 10, "confirm": false },
+    "vc_research":     { "max_tokens_per_call": 4000, "max_calls_per_day": 5,  "confirm": false },
+    "get_calendar":    { "max_tokens_per_call": 200,  "max_calls_per_day": 20, "confirm": false },
+    "create_event":    { "max_tokens_per_call": 200,  "max_calls_per_day": 10, "confirm": false },
+    "update_event":    { "max_tokens_per_call": 200,  "max_calls_per_day": 10, "confirm": false },
+    "delete_event":    { "max_tokens_per_call": 200,  "max_calls_per_day": 5,  "confirm": true  },
+    "create_task":     { "max_tokens_per_call": 100,  "max_calls_per_day": 20, "confirm": false },
+    "get_email":       { "max_tokens_per_call": 500,  "max_calls_per_day": 20, "confirm": false },
+    "draft_email":     { "max_tokens_per_call": 800,  "max_calls_per_day": 10, "confirm": false },
+    "add_note":        { "max_tokens_per_call": 100,  "max_calls_per_day": 50, "confirm": false },
+    "media_digest":    { "max_tokens_per_call": 3000, "max_calls_per_day": 5,  "confirm": false },
+    "get_briefing":    { "max_tokens_per_call": 2000, "max_calls_per_day": 10, "confirm": false }
+  },
+
+  "external_agents": {
+    "_comment": "Optional external model providers. Toggle in System tab UI. Budget tracked separately from Anthropic tokens.",
+
+    "local-linda": {
+      "_comment": "Local Ollama model for routine tasks — free, fast, no API cost. brew install ollama && ollama pull qwen2.5:7b",
+      "provider":    "ollama",
+      "model":       "qwen2.5:7b",
+      "api_key_env": "OLLAMA_API_KEY",
+      "soul":        "config/souls/local-linda.md",
+      "enabled":     false,
+      "use_for":     ["calendar_summary", "task_parsing", "email_draft", "media_prefilter", "brief_scaffold"],
+      "token_policy": { "max_tokens_per_call": 1024, "max_calls_per_day": 200, "confirm": false }
+    },
+
+    "grok-sean": {
+      "_comment": "xAI Grok reasoning model — deep research with chain-of-thought. Requires XAI_API_KEY.",
+      "provider":     "xai",
+      "model":        "grok-4.20-0309-reasoning",
+      "api_key_env":  "XAI_API_KEY",
+      "soul":         "config/souls/grok-sean.md",
+      "live_search":  true,
+      "search_tools": ["web_search", "x_search"],
+      "enabled":      false,
+      "use_for":      ["vc_research", "document_analysis"],
+      "token_policy": { "max_tokens_per_call": 8000, "max_calls_per_day": 10, "confirm": false }
+    },
+
+    "grok-media": {
+      "_comment": "xAI Grok fast model — real-time X/Twitter signal for media digest. Requires XAI_API_KEY.",
+      "provider":     "xai",
+      "model":        "grok-4-1-fast-non-reasoning",
+      "api_key_env":  "XAI_API_KEY",
+      "soul":         "config/souls/grok-media.md",
+      "live_search":  true,
+      "search_tools": ["x_search"],
+      "enabled":      false,
+      "use_for":      ["media_enrichment"],
+      "token_policy": { "max_tokens_per_call": 2000, "max_calls_per_day": 10, "confirm": false }
+    }
+  },
+
+  "entities": {
+    "_comment": "Your organisations and key people. Used by Work tab and entity linking.",
+    "orgs": [
+      {
+        "id": "example-org",
+        "name": "Example Organisation",
+        "role": "Your role here",
+        "type": "company",
+        "vault": "Entities/Orgs/example-organisation.md"
+      }
+    ],
+    "people": [
+      {
+        "id": "example-person",
+        "name": "Example Person",
+        "role": "Their title",
+        "org": "example-org",
+        "relationship": "colleague",
+        "vault": "Entities/People/example-person.md"
+      }
+    ]
+  }
+}

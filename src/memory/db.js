@@ -95,6 +95,21 @@ db.exec(`
     bone_mass_kg  REAL,
     created_at    TEXT DEFAULT (datetime('now'))
   );
+
+  CREATE TABLE IF NOT EXISTS oura_history (
+    date             TEXT NOT NULL PRIMARY KEY,
+    readiness_score  REAL,
+    hrv_rmssd        REAL,
+    resting_hr       REAL,
+    spo2_avg         REAL,
+    sleep_score      REAL,
+    sleep_efficiency REAL,
+    deep_sleep_min   REAL,
+    rem_sleep_min    REAL,
+    breath_avg       REAL,
+    raw_json         TEXT,
+    created_at       TEXT DEFAULT (datetime('now'))
+  );
 `)
 
 // --- Migrations — add columns to existing tables safely ---
@@ -109,6 +124,10 @@ for (const [col, def] of [
   if (!_cols('agent_memory').includes(col)) {
     db.exec(`ALTER TABLE agent_memory ADD COLUMN ${col} ${def}`)
   }
+}
+
+if (!_cols('whoop_history').includes('spo2_percent')) {
+  db.exec(`ALTER TABLE whoop_history ADD COLUMN spo2_percent REAL`)
 }
 // Backfill last_accessed for existing rows that have none
 db.prepare(`UPDATE agent_memory SET last_accessed = updated_at WHERE last_accessed IS NULL`).run()
@@ -340,6 +359,34 @@ export const clearStickyAgent = (channel) => {
 
 export const touchStickyAgent = (channel) => {
   db.prepare(`UPDATE channel_state SET last_message=datetime('now') WHERE channel=?`).run(channel)
+}
+
+// --- Health sync staleness ---
+
+export const getHealthSyncAge = () => {
+  const row = db.prepare(`SELECT created_at FROM whoop_history ORDER BY created_at DESC LIMIT 1`).get()
+  if (!row) return Infinity
+  return (Date.now() - new Date(row.created_at).getTime()) / 60000
+}
+
+export const getLatestHealthSyncTime = () => {
+  const row = db.prepare(`SELECT created_at FROM whoop_history ORDER BY created_at DESC LIMIT 1`).get()
+  return row?.created_at || null
+}
+
+// --- External agent call tracking (separate from Anthropic token budget) ---
+
+export const trackExternalAgentCall = (agentId) => {
+  logEvent(`external:${agentId}`, 'call', agentId)
+}
+
+export const getExternalAgentCallCount = (agentId) => {
+  const today = new Date().toISOString().slice(0, 10)
+  const row = db.prepare(`
+    SELECT COUNT(*) as count FROM events
+    WHERE agent_id=? AND type='call' AND date(created_at)=?
+  `).get(`external:${agentId}`, today)
+  return row?.count || 0
 }
 
 export const writeFact = (key, value) => {

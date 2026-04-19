@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
 import db from '../memory/db.js'
+import { syncOura } from './oura.js'
 
 const WHOOP_TOKEN    = join(homedir(), '.majordomo', 'whoop-token.json')
 const WITHINGS_TOKEN = join(homedir(), '.majordomo', 'withings-token.json')
@@ -76,8 +77,8 @@ function dayAfter(dateStr) {
 
 const insertWhoop = db.prepare(`
   INSERT OR IGNORE INTO whoop_history
-  (date, recovery_score, hrv_rmssd, resting_hr, sleep_performance, sleep_efficiency, strain, raw_json)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  (date, recovery_score, hrv_rmssd, resting_hr, sleep_performance, sleep_efficiency, strain, spo2_percent, raw_json)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 `)
 
 async function syncWhoop() {
@@ -132,6 +133,7 @@ async function syncWhoop() {
       s?.sleep_performance_percentage ?? null,
       s?.sleep_efficiency_percentage ?? null,
       c?.strain ?? null,
+      r?.spo2_percentage ?? null,
       JSON.stringify({ recovery: rec, sleep: sleepByDate[date], cycle: cycleByDate[date] })
     )
     if (result.changes) saved++
@@ -207,5 +209,6 @@ export async function syncHealth() {
   await Promise.allSettled([
     syncWhoop().catch(e => console.error('Whoop sync error:', e.message)),
     syncWithings().catch(e => console.error('Withings sync error:', e.message)),
+    syncOura().catch(e => console.error('Oura sync error:', e.message)),
   ])
 }

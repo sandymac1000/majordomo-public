@@ -13,6 +13,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { trackTokens, logEvent } from '../memory/db.js'
 import { loadSoul } from '../memory/soul.js'
 import { getRecentItems } from '../tools/rss.js'
+import { loadExternalAgents, callExternalAgent } from './registry.js'
 
 const client   = new Anthropic()
 const AGENT_ID = 'media'
@@ -105,6 +106,46 @@ function parseJsonBlock(text) {
 }
 
 /**
+ * Local pre-filter: rank N→K items before Claude sees them.
+ * Reduces Claude input tokens by ~80% on large feed days.
+ * Requires local-linda (Ollama) in external_agents config.
+ * Non-fatal — returns original items on any failure.
+ *
+ * @param {object[]} items  — full RSS item list
+ * @param {object}   config — user.json (needs external_agents.local-linda)
+ * @param {string}   profile — user profile string for ranking context
+ */
+async function filterItemsLocally(items, config, profile = '') {
+  if (!config?.external_agents?.['local-linda']?.enabled) return items
+  try {
+    const extAgents = loadExternalAgents(config)
+    if (!extAgents['local-linda']) return items
+
+    const numbered = items.slice(0, 100).map((item, i) => `${i + 1}. [${item.feedTitle}] ${item.title}`).join('\n')
+    const prompt =
+      `You are filtering a news feed for a user with the following profile:\n${profile || 'professional interested in technology and current events'}\n\n` +
+      `From this list, return the indices of the 20 most relevant items as a JSON array of numbers.\n` +
+      `Exclude: content marketing, how-to guides, duplicate stories, low-signal items.\n` +
+      `Return ONLY a JSON array, e.g. [3, 7, 12, ...]. No other text.\n\n` +
+      `Items:\n${numbered}`
+
+    const result  = await callExternalAgent(extAgents, 'local-linda', prompt, AGENT_ID)
+    const match   = result.match(/\[[\d,\s]+\]/)
+    if (!match) return items
+
+    const indices  = JSON.parse(match[0]).filter(n => n >= 1 && n <= items.length)
+    if (indices.length < 5) return items
+
+    const filtered = indices.map(n => items[n - 1]).filter(Boolean)
+    logEvent(AGENT_ID, 'local_prefilter', `${items.length} → ${filtered.length} items`)
+    return filtered
+  } catch (err) {
+    logEvent(AGENT_ID, 'local_prefilter_fail', err.message)
+    return items
+  }
+}
+
+/**
  * Build the item list string passed to Claude (capped at 100 items to avoid token bloat).
  */
 function buildItemList(items) {
@@ -128,7 +169,7 @@ function buildItemList(items) {
  *   format='text'       → string
  *   format='structured' → { topItems, newFind, alsoWorthALook, allItems, feedCount, totalFetched, hours }
  */
-export async function runMediaAgent(prompt = 'Give me my media digest.', { hours = 48, format = 'text' } = {}) {
+export async function runMediaAgent(prompt = 'Give me my media digest.', { hours = 48, format = 'text', config = null } = {}) {
   logEvent(AGENT_ID, 'start', JSON.stringify({ prompt, format }))
 
   let items
@@ -147,9 +188,13 @@ export async function runMediaAgent(prompt = 'Give me my media digest.', { hours
     return msg
   }
 
-  const feedCount     = new Set(items.map(i => i.feedTitle)).size
-  const totalFetched  = items.length
-  const itemList      = buildItemList(items)
+  const feedCount    = new Set(items.map(i => i.feedTitle)).size
+  const totalFetched = items.length
+
+  // Local pre-filter: rank 100→20 before Claude sees them (~80% input token reduction)
+  items = await filterItemsLocally(items, config)
+
+  const itemList = buildItemList(items)
   const userMessage   =
     `Today is ${new Date().toISOString().slice(0, 10)}.\n` +
     `Fetched ${Math.min(items.length, 100)} items from ${feedCount} feeds in the last ${hours}h.\n` +

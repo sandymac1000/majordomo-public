@@ -1,8 +1,10 @@
 import Anthropic from '@anthropic-ai/sdk'
-import { trackTokens, logEvent, getPreference, setPreference, getUserProfile, loadAgentMemory } from '../memory/db.js'
+import { trackTokens, logEvent, getPreference, setPreference, getUserProfile, loadAgentMemory, getHealthSyncAge, getLatestHealthSyncTime } from '../memory/db.js'
 import { loadSoul } from '../memory/soul.js'
+import { syncHealth } from '../tools/health-sync.js'
 import {
   getLatestWhoop, getWhoopTrend, getWhoopStats,
+  getLatestOura, getOuraTrend, getHarmonisedHRV,
   getLatestWeight, getWeightTrend, getWeightStats
 } from '../tools/health-queries.js'
 
@@ -22,8 +24,23 @@ const client = new Anthropic()
 const TOOLS = [
   {
     name: 'get_latest_whoop',
-    description: 'Get the most recent Whoop recovery, HRV, RHR, strain and sleep data',
+    description: 'Get the most recent Whoop recovery, HRV, RHR, strain, SpO2 and sleep data. Includes synced_at timestamp — always report data age to the user.',
     input_schema: { type: 'object', properties: {} }
+  },
+  {
+    name: 'get_latest_oura',
+    description: 'Get the most recent Oura ring readiness, HRV, sleep score, SpO2 and breathing data',
+    input_schema: { type: 'object', properties: {} }
+  },
+  {
+    name: 'get_oura_trend',
+    description: 'Get day-by-day Oura metrics for the last N days',
+    input_schema: { type: 'object', properties: { days: { type: 'number', description: 'Number of days (default 7)' } } }
+  },
+  {
+    name: 'get_harmonised_hrv',
+    description: 'Get HRV from both Whoop and Oura side-by-side. Use when both devices have data — flags divergence >10ms.',
+    input_schema: { type: 'object', properties: { days: { type: 'number', description: 'Number of days (default 7)' } } }
   },
   {
     name: 'get_whoop_trend',
@@ -97,8 +114,11 @@ const TOOLS = [
 
 async function handleTool(name, input) {
   switch (name) {
-    case 'get_latest_whoop':  return JSON.stringify(getLatestWhoop())
-    case 'get_whoop_trend':   return JSON.stringify(getWhoopTrend(input.days || 7))
+    case 'get_latest_whoop':   return JSON.stringify(getLatestWhoop())
+    case 'get_whoop_trend':    return JSON.stringify(getWhoopTrend(input.days || 7))
+    case 'get_latest_oura':    return JSON.stringify(getLatestOura())
+    case 'get_oura_trend':     return JSON.stringify(getOuraTrend(input.days || 7))
+    case 'get_harmonised_hrv': return JSON.stringify(getHarmonisedHRV(input.days || 7))
     case 'get_whoop_stats':   return JSON.stringify(getWhoopStats(input.days || 30))
     case 'get_latest_weight': return JSON.stringify(getLatestWeight())
     case 'get_weight_trend':  return JSON.stringify(getWeightTrend(input.days || 30))
@@ -128,12 +148,25 @@ async function handleTool(name, input) {
 export async function runHealthAgent(query, context = {}) {
   console.log('\n🏃 Health Agent initialising...')
 
+  // Auto-sync if data is >60 minutes old — ensures fresh data without manual intervention
+  const ageMin = getHealthSyncAge()
+  if (ageMin > 60) {
+    console.log(`  ↻ Health data ${Math.round(ageMin)}m old — syncing before query...`)
+    await syncHealth().catch(e => console.warn('  ⚠️  Sync failed:', e.message))
+  }
+
+  // Inject data-age context so the agent always cites how fresh the numbers are
+  const syncedAt = getLatestHealthSyncTime()
+  const dataAgeNote = syncedAt
+    ? `\n\n[Data freshness: last synced at ${new Date(syncedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}. Always state the data age when citing numbers.]`
+    : ''
+
   // Support both legacy { fromConcierge } and new AgentContext
   const priorContext = context.formatPriorResults?.() ?? ''
   const conciergeNote = context.fromConcierge ? `\n\nContext from Concierge: ${context.fromConcierge}` : ''
   const contextNote = priorContext || conciergeNote
 
-  const messages = [{ role: 'user', content: query + contextNote }]
+  const messages = [{ role: 'user', content: query + dataAgeNote + contextNote }]
 
   while (true) {
     const response = await client.messages.create({

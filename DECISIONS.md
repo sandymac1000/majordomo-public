@@ -146,6 +146,59 @@ A record of the key architectural choices made during development, and the reaso
 
 ---
 
+## Three-tier model routing: local → Grok → Claude
+
+**Decision:** Route agent tasks across three model tiers based on task type, not just capability. Local (Ollama) for mechanical tasks, Grok (xAI) for real-time signal and deep reasoning, Claude (Anthropic) for judgment and synthesis.
+
+**The tiers:**
+
+| Tier | Role | Cost | Latency | Examples |
+|------|------|------|---------|---------|
+| **Local (Ollama)** | Read, sort, format, first drafts | Free | ~500ms | Calendar summaries, task parsing, email structure, RSS pre-filtering |
+| **Grok (xAI)** | Real-time web+X signal, chain-of-thought research | $0.002–$2/call | 3–8s | VC research with live search, X pulse for media digest, mind coach evidence enrichment |
+| **Claude (Anthropic)** | Judgment, synthesis, oversight, final word | API rate | 2–5s | Research overseer, briefings, all high-stakes output |
+
+**Why three tiers and not just "best available":**
+
+Routing everything to the most capable model is wrong for two reasons: cost and trust surface. A calendar summary doesn't need Opus. A VC research brief shouldn't skip oversight just because the external model is capable. The tiers enforce discipline: local earns its place by being free and fast, Grok earns its place by having live search and reasoning traces, Claude earns its place by being the quality gate.
+
+**The MOE (Mixture of Experts) research pattern:**
+
+For high-stakes research and document analysis, the system runs a two-stage pipeline:
+1. **External reasoning model (Grok):** researches with web+X search, exposes full chain-of-thought
+2. **Claude overseer:** receives the reasoning trace + conclusions, reviews for gaps, applies user context, formats final output
+
+The overseer sees *how* the reasoning model thought, not just what it concluded. This means Claude can catch confident-sounding errors that only become visible in the chain of thought. The pattern degrades gracefully — if Grok is unavailable or budget-exhausted, the system falls back to Claude-only.
+
+**The pre-filter pattern:**
+
+For high-volume signal processing (e.g. 100 RSS items), the local model runs a cheap ranking pass before the expensive model sees anything. The local model scores relevance against the user profile and returns the top 20 indices. Claude only sees the filtered set — ~80% input token reduction with negligible quality loss, because the dropped items were genuinely low-signal.
+
+**Why not just use function calling to route?**
+
+The concierge (MD) already classifies intent at the tool level. The three-tier model is a layer below that — it's not about *which tool* to call, but *which model* handles the work within a given tool. Separating these concerns keeps the routing logic clean.
+
+**The external agents registry (`src/agents/registry.js`):**
+
+All external agents (Ollama, xAI, OpenAI-compatible) are declared in `config/user.json → external_agents`. Adding a new model provider requires zero code changes — just a config entry. The registry:
+- Instantiates an OpenAI-compatible client per provider
+- Enforces `max_calls_per_day` before each call
+- Tracks calls in the events table (separate from Anthropic token budget)
+- Exposes `callExternalAgentRaw()` for pipelines that need the reasoning trace
+
+**Trade-offs:**
+
+- Ollama requires a local machine with sufficient RAM (16GB+ for 7B models). Not viable for cloud deployments.
+- Grok has its own billing separate from Anthropic — two cost streams to monitor. The UI call counter makes this visible.
+- The fallback chain adds code complexity (try/catch at each tier boundary). This is deliberate — the system should degrade gracefully, not fail hard.
+- Race condition on cold boot: Ollama may not be ready when the server starts. First local call fails → Claude handles it → no user-visible impact.
+
+**For team systems (VC firm, agency, etc.):**
+
+This architecture scales to multi-user team systems by moving the Ollama tier to a shared inference server (e.g. a GPU box running Ollama or vLLM) and the config to a shared `team.json`. Each user profile gets its own external_agents block. The registry is provider-agnostic — swapping Ollama for a hosted open-source endpoint is a baseURL change.
+
+---
+
 ## React + Vite for the web console, not a framework
 
 **Decision:** Vanilla React with inline styles, no Tailwind, no component library, no Next.js.

@@ -1,8 +1,43 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { trackTokens, logEvent, getPreference, setPreference, getUserProfile, loadAgentMemory } from '../memory/db.js'
 import { loadSoul } from '../memory/soul.js'
+import { loadExternalAgents, callExternalAgent } from './registry.js'
 
 const AGENT_ID = 'mind_coach'
+
+// Topics where Grok research enrichment adds value — mechanistic/physiological questions.
+// Privacy boundary: only the topic keyword reaches the external model, never personal content.
+const RESEARCH_KEYWORDS = [
+  'hrv', 'heart rate variability', 'sleep', 'recovery', 'breathwork', 'breathing',
+  'stress', 'cortisol', 'training load', 'fatigue', 'inflammation', 'supplement',
+  'caffeine', 'alcohol', 'exercise', 'nervous system', 'parasympathetic', 'autonomic',
+  'circadian', 'cold', 'sauna', 'meditation', 'focus', 'flow state'
+]
+
+function isResearchableQuery(query) {
+  const q = query.toLowerCase()
+  return RESEARCH_KEYWORDS.some(kw => q.includes(kw))
+}
+
+async function fetchResearchContext(topic, config) {
+  try {
+    const extAgents = loadExternalAgents(config)
+    const agentId   = extAgents['grok-sean'] ? 'grok-sean' : extAgents['grok-media'] ? 'grok-media' : null
+    if (!agentId) return ''
+
+    const result = await callExternalAgent(extAgents, agentId,
+      `Latest evidence and practitioner discussion on: "${topic}"\n\n` +
+      `Focus on: mechanisms, protocols, what practitioners are saying right now. ` +
+      `Two paragraphs max. Flag anything published in the last 6 months. No personal context.`,
+      AGENT_ID
+    )
+    logEvent(AGENT_ID, 'grok_enrichment', `${result.length} chars for: ${topic}`)
+    return result
+  } catch (err) {
+    logEvent(AGENT_ID, 'grok_enrichment_fail', err.message)
+    return ''
+  }
+}
 
 function buildSystemPrompt() {
   const soul    = loadSoul('mind-coach')
@@ -99,15 +134,24 @@ async function handleTool(name, input) {
   }
 }
 
-export async function runMindCoach(query, context = {}) {
+export async function runMindCoach(query, context = {}, config = null) {
   console.log('\n🧠 Mind Coach initialising...')
+
+  // Stage 1: Grok research enrichment for physiological/mechanistic topics
+  let researchContext = ''
+  if (config && isResearchableQuery(query)) {
+    const topic = RESEARCH_KEYWORDS.find(kw => query.toLowerCase().includes(kw)) || query.split(' ').slice(0, 4).join(' ')
+    console.log(`  🔍 Fetching research context for: "${topic}"`)
+    researchContext = await fetchResearchContext(topic, config)
+  }
 
   // Support both legacy { fromConcierge } and new AgentContext
   const priorContext = context.formatPriorResults?.() ?? ''
   const conciergeNote = context.fromConcierge ? `\n\nContext from Concierge: ${context.fromConcierge}` : ''
   const contextNote = priorContext || conciergeNote
 
-  const messages = [{ role: 'user', content: query + contextNote }]
+  const researchNote = researchContext ? `\n\n[Research context — current evidence]:\n${researchContext}` : ''
+  const messages = [{ role: 'user', content: researchNote + query + contextNote }]
 
   while (true) {
     const response = await client.messages.create({
