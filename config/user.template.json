@@ -8,7 +8,7 @@
   "profile": {
     "role": "Your role / background",
     "style": "How you like to communicate — terse, detailed, formal, casual",
-    "context": "Any context agents should always know (health constraints, current projects, etc.)"
+    "context": "Any context agents should always know (current projects, constraints, etc.)"
   },
 
   "token_budget": {
@@ -19,9 +19,8 @@
   },
 
   "tool_policies": {
-    "health_checkin":  { "max_tokens_per_call": 2000, "max_calls_per_day": 10, "confirm": false },
     "mind_checkin":    { "max_tokens_per_call": 2000, "max_calls_per_day": 10, "confirm": false },
-    "vc_research":     { "max_tokens_per_call": 4000, "max_calls_per_day": 5,  "confirm": false },
+    "research_brief":  { "max_tokens_per_call": 4000, "max_calls_per_day": 5,  "confirm": false },
     "get_calendar":    { "max_tokens_per_call": 200,  "max_calls_per_day": 20, "confirm": false },
     "create_event":    { "max_tokens_per_call": 200,  "max_calls_per_day": 10, "confirm": false },
     "update_event":    { "max_tokens_per_call": 200,  "max_calls_per_day": 10, "confirm": false },
@@ -57,7 +56,7 @@
       "live_search":  true,
       "search_tools": ["web_search", "x_search"],
       "enabled":      false,
-      "use_for":      ["vc_research", "document_analysis"],
+      "use_for":      ["research_brief", "document_analysis"],
       "token_policy": { "max_tokens_per_call": 8000, "max_calls_per_day": 10, "confirm": false }
     },
 

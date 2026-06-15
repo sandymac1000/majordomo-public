@@ -41,7 +41,7 @@ export async function sendWhatsApp(message) {
 
     await getClient().messages.create({
       from: process.env.TWILIO_WHATSAPP_FROM,
-      to: process.env.SANDY_WHATSAPP,
+      to: process.env.YOUR_WHATSAPP,
       body,
     })
 

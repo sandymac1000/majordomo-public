@@ -66,7 +66,7 @@ async function filterContextWithLinda(eventTitle, vaultNotes) {
 
 /**
  * Phase 1: Extract calendar entries from PDF/image — no Google Calendar writes.
- * Returns entries for you to review before committing.
+ * Returns entries for the user to review before committing.
  */
 export async function extractCalendarEntries(buffer, mimeType = 'application/pdf') {
   logEvent('linda', 'calendar_extract_start', `Extracting ${mimeType}`)
@@ -110,7 +110,7 @@ export async function extractCalendarEntries(buffer, mimeType = 'application/pdf
 
 /**
  * Phase 2: Confirm and create events in Google Calendar.
- * Takes reviewed entries (possibly edited by user) and creates them.
+ * Takes reviewed entries (possibly edited by the user) and creates them.
  */
 export async function confirmCalendarImport(entries, agentCtx = null) {
   logEvent('linda', 'calendar_import_start', `Creating ${entries.length} events`)

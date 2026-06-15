@@ -18,41 +18,39 @@ import { loadExternalAgents, callExternalAgent } from './registry.js'
 const client   = new Anthropic()
 const AGENT_ID = 'media'
 
-const SANDY_PROFILE = `SANDY'S PROFILE:
-- your name and role
-- your board and portfolio companies
-- Background: Physics PhD
-- Interests: AI/ML advances, quantitative finance, deep tech, sailing, music
+const USER_PROFILE = `USER PROFILE (example — replace with your own):
+- Role: deep tech investor / operator
+- Interests: AI/ML advances, deep tech, quantitative finance, sailing, music
 - Time is extremely scarce — every item must earn its place`
 
 const RANKING_CRITERIA = `RANKING CRITERIA (in order):
-1. Directly actionable for your organisations
+1. Directly actionable for the user's current projects
 2. Significant AI/ML research or product development
-3. Deep tech or science with investment implications
-4. Physics, quantitative finance, sailing
+3. Deep tech or science relevant to the user's interests
+4. The user's personal interests (see profile)
 5. General tech/startup if genuinely significant
 
 EXCLUDE without comment:
 - Content marketing, listicles, how-to guides
 - Duplicate stories (pick the best source)
-- Anything items you can't act on or won't care about
+- Anything the user can't act on or won't care about
 - Podcast episodes (list separately at the end if any are recent and genuinely good)`
 
-const TEXT_SYSTEM_PROMPT = `You are Media Agent — a sharp editorial filter delivering a compact WhatsApp briefing.
+const TEXT_SYSTEM_PROMPT = `You are the user's Media Agent — a sharp editorial filter delivering a compact WhatsApp briefing.
 
-${SANDY_PROFILE}
+${USER_PROFILE}
 
 DIGEST FORMAT (WhatsApp, plain text, no markdown except *bold*):
 Line 1: "📰 [date] · [N] items from [M] feeds"
 Blank line.
 Then exactly 5 numbered picks:
-1. *Title* — [Source] — one sentence on why you should care. [url]
+1. *Title* — [Source] — one sentence on why the user should care. [url]
 2. ...
 3. ...
 4. ...
 5. ...
 Blank line.
-Then one "New Find" — an unexpected item from outside your usual territory that has genuine merit:
+Then one "New Find" — an unexpected item from outside the user's usual territory that has genuine merit:
 ✦ *Title* — [Source] — one sentence on why this is worth noticing. [url]
 Blank line.
 If 2-3 strong items narrowly missed: "Also: [title], [title]" — one line, no links.
@@ -60,11 +58,11 @@ Total: under 400 words.
 
 ${RANKING_CRITERIA}
 
-TONE: Concise, direct. Match the user's expertise level — don't dumb it down.`
+TONE: Concise, direct. Match the user's technical depth — don't dumb it down.`
 
-const STRUCTURED_SYSTEM_PROMPT = `You are Media Agent — a sharp editorial filter surfacing the items most worth your attention.
+const STRUCTURED_SYSTEM_PROMPT = `You are the user's Media Agent — a sharp editorial filter surfacing the items most worth the user's attention.
 
-${SANDY_PROFILE}
+${USER_PROFILE}
 
 ${RANKING_CRITERIA}
 
@@ -73,7 +71,7 @@ OUTPUT: Respond with ONLY a JSON code block in this exact structure:
 \`\`\`json
 {
   "topItems": [
-    { "rank": 1, "title": "...", "link": "...", "feedTitle": "...", "pubDate": "...", "why": "one sentence on why you should care" },
+    { "rank": 1, "title": "...", "link": "...", "feedTitle": "...", "pubDate": "...", "why": "one sentence on why the user should care" },
     { "rank": 2, "title": "...", "link": "...", "feedTitle": "...", "pubDate": "...", "why": "..." },
     { "rank": 3, "title": "...", "link": "...", "feedTitle": "...", "pubDate": "...", "why": "..." },
     { "rank": 4, "title": "...", "link": "...", "feedTitle": "...", "pubDate": "...", "why": "..." },
@@ -84,14 +82,14 @@ OUTPUT: Respond with ONLY a JSON code block in this exact structure:
     "link": "...",
     "feedTitle": "...",
     "pubDate": "...",
-    "why": "one sentence on why this unexpected item is worth your attention"
+    "why": "one sentence on why this unexpected item is worth the user's attention"
   },
   "alsoWorthALook": ["title 1", "title 2", "title 3"]
 }
 \`\`\`
 
-"topItems": exactly 5 items ranked by direct relevance to your work and interests.
-"newFind": one genuinely surprising item — from outside your usual territory or an unexpected angle on a known topic. Must have real merit, not just novelty. Different from all topItems.
+"topItems": exactly 5 items ranked by direct relevance to the user's work and interests.
+"newFind": one genuinely surprising item — from outside the user's usual territory or an unexpected angle on a known topic. Must have real merit, not just novelty. Different from all topItems.
 "alsoWorthALook": 2-3 title strings only (no links), for items that narrowly missed the cut.
 
 No other text outside the JSON block.`
@@ -106,16 +104,11 @@ function parseJsonBlock(text) {
 }
 
 /**
- * Local pre-filter: rank N→K items before Claude sees them.
+ * Use local model to pre-rank and filter items before Claude sees them.
  * Reduces Claude input tokens by ~80% on large feed days.
- * Requires local-linda (Ollama) in external_agents config.
- * Non-fatal — returns original items on any failure.
- *
- * @param {object[]} items  — full RSS item list
- * @param {object}   config — user.json (needs external_agents.local-linda)
- * @param {string}   profile — user profile string for ranking context
+ * Falls back to unfiltered items on any failure.
  */
-async function filterItemsLocally(items, config, profile = '') {
+async function filterItemsLocally(items, config) {
   if (!config?.external_agents?.['local-linda']?.enabled) return items
   try {
     const extAgents = loadExternalAgents(config)
@@ -123,18 +116,18 @@ async function filterItemsLocally(items, config, profile = '') {
 
     const numbered = items.slice(0, 100).map((item, i) => `${i + 1}. [${item.feedTitle}] ${item.title}`).join('\n')
     const prompt =
-      `You are filtering a news feed for a user with the following profile:\n${profile || 'professional interested in technology and current events'}\n\n` +
+      `You are filtering a news feed for a deep tech investor/operator (AI/ML, physics, quantitative finance, sailing).\n\n` +
       `From this list, return the indices of the 20 most relevant items as a JSON array of numbers.\n` +
-      `Exclude: content marketing, how-to guides, duplicate stories, low-signal items.\n` +
+      `Exclude: content marketing, how-to guides, duplicate stories, anything the user can't act on.\n` +
       `Return ONLY a JSON array, e.g. [3, 7, 12, ...]. No other text.\n\n` +
       `Items:\n${numbered}`
 
-    const result  = await callExternalAgent(extAgents, 'local-linda', prompt, AGENT_ID)
-    const match   = result.match(/\[[\d,\s]+\]/)
+    const result = await callExternalAgent(extAgents, 'local-linda', prompt, AGENT_ID)
+    const match  = result.match(/\[[\d,\s]+\]/)
     if (!match) return items
 
-    const indices  = JSON.parse(match[0]).filter(n => n >= 1 && n <= items.length)
-    if (indices.length < 5) return items
+    const indices = JSON.parse(match[0]).filter(n => n >= 1 && n <= items.length)
+    if (indices.length < 5) return items  // guard against bad output
 
     const filtered = indices.map(n => items[n - 1]).filter(Boolean)
     logEvent(AGENT_ID, 'local_prefilter', `${items.length} → ${filtered.length} items`)
@@ -191,14 +184,34 @@ export async function runMediaAgent(prompt = 'Give me my media digest.', { hours
   const feedCount    = new Set(items.map(i => i.feedTitle)).size
   const totalFetched = items.length
 
-  // Local pre-filter: rank 100→20 before Claude sees them (~80% input token reduction)
+  // Local pre-filter: rank 100→20 before Claude sees them
   items = await filterItemsLocally(items, config)
 
   const itemList = buildItemList(items)
+
+  // Grok X/Twitter enrichment — topic list only, no vault/personal data
+  let xSignal = ''
+  if (config?.external_agents?.['grok-media']?.enabled) {
+    try {
+      const extAgents = loadExternalAgents(config)
+      const topicList = items.slice(0, 20).map(i => i.title).join('\n')
+      const grokPrompt =
+        `Today's RSS topics (from the user's feeds, last ${hours}h):\n${topicList}\n\n` +
+        `For each topic that has meaningful X/Twitter signal right now, give one short paragraph. ` +
+        `Skip topics where X is quiet. Flag viral (🔥) and breaking (⚡) threads.`
+      xSignal = await callExternalAgent(extAgents, 'grok-media', grokPrompt, AGENT_ID)
+      logEvent(AGENT_ID, 'grok_enrichment', `${xSignal.length} chars`)
+    } catch (err) {
+      logEvent(AGENT_ID, 'grok_error', err.message)
+      // non-fatal — proceed without X signal
+    }
+  }
+
   const userMessage   =
     `Today is ${new Date().toISOString().slice(0, 10)}.\n` +
     `Fetched ${Math.min(items.length, 100)} items from ${feedCount} feeds in the last ${hours}h.\n` +
     (prompt && prompt !== 'Give me my media digest.' && prompt !== 'web digest' ? `User context: ${prompt}\n` : '') +
+    (xSignal ? `\nX/Twitter signal (from Grok, real-time):\n${xSignal}\n` : '') +
     `\nItems:\n${itemList}`
 
   if (format === 'structured') {

@@ -452,9 +452,10 @@ function EntityWorkspace({ entity }) {
   const [dragging, setDragging]           = useState(false)
   const [pendingFile, setPendingFile]     = useState(null)
   const [processing, setProcessing]       = useState(false)
-  const [calPreview, setCalPreview]       = useState(null)   // extracted entries awaiting confirm
+  const [calPreview, setCalPreview]       = useState(null)
   const [calConfirming, setCalConfirming] = useState(false)
   const [processResult, setProcessResult] = useState(null)
+  const [activeDoc, setActiveDoc]         = useState(null)   // { filename, analysis }
   const endRef  = useRef(null)
   const tc      = TYPE_COLOR[entity.type] || TYPE_COLOR.portfolio
 
@@ -462,6 +463,7 @@ function EntityWorkspace({ entity }) {
     setVaultNotes([]); setVaultNote(null); setCalendar([])
     setMessages([{ role: 'agent', text: `${entity.name} context loaded. What do you need?` }])
     setProcessResult(null)
+    setActiveDoc(null)
 
     // Load vault notes
     fetch(`/api/vault/search?q=${encodeURIComponent(entity.name)}`)
@@ -487,8 +489,9 @@ function EntityWorkspace({ entity }) {
     setMessages(m => [...m, { role: 'user', text: msg }])
     setChatLoading(true)
     try {
-      // Inject entity context into the message
-      const contextual = `[Context: Working on ${entity.name} — ${entity.role}]\n\n${msg}`
+      let contextual = `[Context: Working on ${entity.name} — ${entity.role}]\n\n`
+      if (activeDoc) contextual += `[Active document: ${activeDoc.filename}]\n${activeDoc.analysis}\n\n`
+      contextual += msg
       const r = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -549,6 +552,7 @@ function EntityWorkspace({ entity }) {
         const agentLabel = d.agent ? `${d.agent} —\n\n` : ''
         const resultText = d.result || d.message || 'No analysis returned.'
         setProcessResult(`✓ ${d.agent || 'Agent'} · ${d.tokens?.toLocaleString() || '?'} tokens${d.vaultPath ? ` · saved to ${d.vaultPath}` : ''}`)
+        setActiveDoc({ filename: file.name, analysis: resultText })
         setMessages(m => [...m,
           { role: 'user',  text: `[Uploaded: ${file.name}]` },
           { role: 'agent', text: `${agentLabel}${resultText}` },
@@ -703,6 +707,22 @@ function EntityWorkspace({ entity }) {
           )}
           <div ref={endRef} />
         </div>
+
+        {/* Pinned doc indicator */}
+        {activeDoc && (
+          <div style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            background: '#FAEEDA', border: `1px solid ${C.amberDeep}`,
+            borderRadius: '8px', padding: '6px 12px', marginBottom: '6px',
+            fontSize: '12px', fontFamily: "'DM Sans', sans-serif", color: C.amberDeep,
+          }}>
+            <span>📄 {activeDoc.filename} — in context</span>
+            <button onClick={() => setActiveDoc(null)} style={{
+              background: 'none', border: 'none', cursor: 'pointer',
+              color: C.amberDeep, fontSize: '16px', padding: '0 0 0 8px', lineHeight: 1,
+            }}>×</button>
+          </div>
+        )}
 
         {/* Input */}
         <div style={{ display: 'flex', gap: '8px' }}>

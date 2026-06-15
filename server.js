@@ -3,25 +3,28 @@ import './load-env.js'
 process.on('uncaughtException',  (err)    => console.error('UNCAUGHT EXCEPTION:', err.message, err.stack))
 process.on('unhandledRejection', (reason) => console.error('UNHANDLED REJECTION:', reason))
 
-import whatsappWebhook from './src/tools/whatsapp-webhook.js'
-import telegramWebhook from './src/tools/telegram-webhook.js'
+import whatsappWebhook  from './src/tools/whatsapp-webhook.js'
+import telegramWebhook  from './src/tools/telegram-webhook.js'
+import { startWorker }  from './src/agents/worker.js'
 import express from 'express'
 import cors from 'cors'
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'fs'
+import { homedir } from 'os'
 import { createServer as createHttps } from 'https'
-import { logEvent, getTodayTokens, trackTokens, getEffectiveBudgetLimit } from './src/memory/db.js'
+import { logEvent, getTodayTokens, trackTokens, getEffectiveBudgetLimit, getExternalAgentCallCount } from './src/memory/db.js'
 import db from './src/memory/db.js'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const configPath = join(__dirname, 'config/user.json')
+const configPath = join(__dirname, 'config/sandy.json')
 const app = express()
 
 app.use(cors())
 app.use(whatsappWebhook)
 app.use(telegramWebhook)
 app.use(express.json())
+
 app.use(express.static(join(__dirname, 'server/public')))
 
 // --- Chat ---
@@ -142,6 +145,31 @@ app.post('/api/memory/reinforce', (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }) }
 })
 
+// --- Memory promotion (Hebbian ladder) ---
+
+app.get('/api/memory/promotions', async (req, res) => {
+  try {
+    const { getPromotionCandidates } = await import('./src/memory/promotion.js')
+    res.json({ candidates: getPromotionCandidates() })
+  } catch (e) { res.status(500).json({ error: e.message }) }
+})
+
+app.post('/api/memory/promotions/:id/accept', async (req, res) => {
+  try {
+    const { acceptPromotion } = await import('./src/memory/promotion.js')
+    const result = acceptPromotion(parseInt(req.params.id), req.body?.text || null)
+    res.json({ ok: true, ...result })
+  } catch (e) { res.status(500).json({ error: e.message }) }
+})
+
+app.post('/api/memory/promotions/:id/reject', async (req, res) => {
+  try {
+    const { rejectPromotion } = await import('./src/memory/promotion.js')
+    rejectPromotion(parseInt(req.params.id))
+    res.json({ ok: true })
+  } catch (e) { res.status(500).json({ error: e.message }) }
+})
+
 // --- Config ---
 
 app.get('/api/config', (req, res) => {
@@ -150,6 +178,35 @@ app.get('/api/config', (req, res) => {
 app.post('/api/config', (req, res) => {
   writeFileSync(configPath, JSON.stringify(req.body, null, 2))
   res.json({ ok: true })
+})
+
+// --- External agents ---
+
+app.get('/api/external-agents', (req, res) => {
+  const config = JSON.parse(readFileSync(configPath, 'utf8'))
+  const defs   = config.external_agents || {}
+  const result = {}
+  for (const [id, def] of Object.entries(defs)) {
+    result[id] = {
+      enabled:           def.enabled,
+      model:             def.model,
+      provider:          def.provider,
+      use_for:           def.use_for || [],
+      max_calls_per_day: def.token_policy?.max_calls_per_day || 10,
+      calls_today:       getExternalAgentCallCount(id),
+    }
+  }
+  res.json(result)
+})
+
+app.patch('/api/external-agents/:id', (req, res) => {
+  const { id }      = req.params
+  const { enabled } = req.body
+  const config = JSON.parse(readFileSync(configPath, 'utf8'))
+  if (!config.external_agents?.[id]) return res.status(404).json({ error: 'agent not found' })
+  config.external_agents[id].enabled = Boolean(enabled)
+  writeFileSync(configPath, JSON.stringify(config, null, 2))
+  res.json({ ok: true, id, enabled: config.external_agents[id].enabled })
 })
 
 // --- Vault ---
@@ -244,7 +301,8 @@ app.get('/api/media/digest', async (req, res) => {
   }
   try {
     const { runMediaAgent } = await import('./src/agents/media-agent.js')
-    const result = await runMediaAgent('web digest', { format: 'structured', hours: 48 })
+    const config = JSON.parse(readFileSync(configPath, 'utf8'))
+    const result = await runMediaAgent('web digest', { format: 'structured', hours: 48, config })
     const payload = { ...result, fetchedAt: Date.now() }
     setMediaCache(payload)
     res.json({ ...payload, cached: false, ageMs: 0 })
@@ -300,8 +358,12 @@ app.post('/api/work/ingest', upload.single('file'), async (req, res) => {
     const extracted = await extractText(req.file.buffer, req.file.originalname)
 
     // Sean analyses directly — no MD routing needed, intent is explicit
-    const { analyzeDocument } = await import('./src/tools/researcher.js')
-    const analysis = await analyzeDocument(extracted.text, intent, entity, ctx)
+    const { analyzeDocument, analyzeDocumentWithMOE } = await import('./src/tools/researcher.js')
+    const serverConfig = JSON.parse(readFileSync(configPath, 'utf8'))
+    const moeEnabled   = serverConfig?.external_agents?.['grok-sean']?.enabled
+    const analysis = moeEnabled
+      ? await analyzeDocumentWithMOE(extracted.text, intent, entity, serverConfig, ctx)
+      : await analyzeDocument(extracted.text, intent, entity, ctx)
 
     // Record actual vs estimated for Welford calibration
     if (estimatedTokens) {
@@ -326,7 +388,7 @@ app.post('/api/work/ingest', upload.single('file'), async (req, res) => {
 
 // --- Calendar import ---
 
-// Phase 1: extract only — returns preview for you to review
+// Phase 1: extract only — returns preview for the user to review
 app.post('/api/work/calendar-extract', upload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' })
   try {
@@ -357,18 +419,53 @@ app.post('/api/ingest', (req, res) => {
   res.json({ message: 'Use /api/work/ingest for document processing.' })
 })
 
-// --- SPA fallback ---
-
-app.get('/{*path}', (req, res) => {
-  res.sendFile(join(__dirname, 'server/public/index.html'))
-})
-
-// --- System restart ---
+// --- System restart + token refresh ---
 
 app.post('/api/system/restart', (req, res) => {
   res.json({ ok: true, message: 'Restarting…' })
   console.log('Restart requested via console')
   setTimeout(() => process.exit(0), 300) // launchd KeepAlive restarts it
+})
+
+app.post('/api/system/refresh-tokens', async (req, res) => {
+  try {
+    const { execFile } = await import('child_process')
+    const { promisify } = await import('util')
+    const exec = promisify(execFile)
+    const { stdout, stderr } = await exec('node', ['refresh-tokens.js'], {
+      cwd: __dirname, timeout: 30000, env: { ...process.env }
+    })
+    const output = (stdout + stderr).trim()
+    console.log('[refresh-tokens]', output)
+    res.json({ ok: true, output })
+  } catch (e) {
+    console.error('[refresh-tokens] failed:', e.message)
+    res.status(500).json({ ok: false, error: e.message })
+  }
+})
+
+// --- Token status ---
+
+app.get('/api/system/token-status', (req, res) => {
+  const CONFIG = join(homedir(), '.majordomo')
+
+  function googleInfo() {
+    try {
+      const t = JSON.parse(readFileSync(join(CONFIG, 'token.json')))
+      const expiresIn = t.expiry_date ? Math.round((t.expiry_date - Date.now()) / 1000) : null
+      return { ok: expiresIn === null || expiresIn > 0, expiresIn, hasRefreshToken: !!t.refresh_token }
+    } catch { return { ok: false, error: 'Token file missing' } }
+  }
+
+  res.json({
+    google: { ...googleInfo() },
+  })
+})
+
+// --- SPA fallback (must be after all API routes) ---
+
+app.get('/{*path}', (req, res) => {
+  res.sendFile(join(__dirname, 'server/public/index.html'))
 })
 
 // --- Boot ---
@@ -388,9 +485,24 @@ async function boot() {
     import('./src/tools/telegram.js')
       .then(({ setupTelegramWebhook }) => setupTelegramWebhook(serverUrl))
       .catch(e => console.error('Telegram webhook setup failed:', e.message))
-    import('./src/tools/health-sync.js')
-      .then(({ syncHealth }) => syncHealth())
-      .catch(e => console.error('Health sync failed:', e.message))
+
+    // Ebbinghaus sweep on startup — catches up if cron missed while machine was sleeping
+    import('./src/memory/db.js').then(async ({ default: db }) => {
+      const { partitionMemories } = await import('./src/memory/ebbinghaus.js')
+      const { REFLECTION_PREFIX }  = await import('./src/memory/promotion.js')
+      const memories = db.prepare(`SELECT * FROM agent_memory WHERE key NOT LIKE '${REFLECTION_PREFIX}%'`).all()
+      const { toArchive } = partitionMemories(memories)
+      for (const m of toArchive) {
+        db.prepare(`INSERT INTO events (agent_id, type, summary) VALUES (?, 'memory_archived', ?)`)
+          .run(m.agent_id, JSON.stringify({ key: m.key, value: m.value, retention: m.retention }))
+        db.prepare('DELETE FROM agent_memory WHERE agent_id=? AND key=?').run(m.agent_id, m.key)
+      }
+      if (toArchive.length) console.log(`[ebbinghaus] startup sweep: archived ${toArchive.length} faded memories`)
+      else console.log('[ebbinghaus] startup sweep: all memories within retention threshold')
+    }).catch(e => console.error('[ebbinghaus] startup sweep failed:', e.message))
+
+    const serverConfig = JSON.parse(readFileSync(configPath, 'utf8'))
+    startWorker(serverConfig)
   }
 
   if (hasCert) {

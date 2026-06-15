@@ -19,7 +19,7 @@ graph TB
         TG[Telegram Bot\nprimary mobile interface]
         WA[WhatsApp / Twilio\nsecondary]
         WEB["Web Console\nhttps://:3443 (Tailscale)"]
-        CRON[Cron\n07:30 morning brief]
+        CRON[Cron\n07:25 morning brief warm]
     end
 
     subgraph Capture["Capture Pipeline (Telegram)"]
@@ -38,7 +38,6 @@ graph TB
         WEBHOOK_WA[/webhook/whatsapp]
         API[/api/*]
         STATIC[React app\nserver/public/]
-        SYNC[health-sync.js\ndelta sync on boot]
     end
 
     subgraph Concierge["MD — Concierge"]
@@ -46,23 +45,24 @@ graph TB
         POLICY[Policy layer\nuser.json]
         ROUTER[Intent classifier\nsticky agent lookup]
         CTX[AgentContext\nbudget · priorResults · userState]
+        RELAY[Relay short-circuit\nRELAY_TOOLS]
+        GRADER[Boundary grader\nHaiku YES/NO]
     end
 
     subgraph Agents["Named Agents"]
-        HUB["Hubermann\nHealth Coach\nSonnet · 1500 tok"]
-        FREUD["Freud\nMind Coach\nOpus · 1024 tok"]
+        FREUD["Freud\nMind Coach\nOpus · 2000 tok\ntwo-phase: respond → save"]
         LINDA["Linda\nWork Secretary\nSonnet · 1024 tok"]
-        SEAN["Sean\nVC Associate\nOpus · 4000 tok"]
+        SEAN["Sean\nResearch Associate\nOpus · 4000 tok"]
         MEDIA["Media\nNews Curator\nHaiku · 1200 tok"]
     end
 
     subgraph SoulFiles["Soul Files (config/souls/)"]
-        SOULS[health.md\nmind-coach.md\nwork-secretary.md\nvc-associate.md\nmedia.md]
+        SOULS[concierge.md\nmind-coach.md\nwork-secretary.md\nresearch-associate.md\nmedia.md]
     end
 
     subgraph Memory["Memory — Three Tiers"]
         TIER1["Tier 1: Identity\nuser.json + facts + prefs\n→ getUserProfile()"]
-        TIER2["Tier 2: Working memory\nagent_memory (SQLite)\nEbbinghaus: stability · access_count\nretention = e^(−t/S)"]
+        TIER2["Tier 2: Working memory\nagent_memory (SQLite)\nEbbinghaus: stability · access_count\nrefl_* gated until stability >= 2\nretention = e^(−t/S)"]
         TIER3["Tier 3: Knowledge graph\nObsidian vault\nEntities/ · People/ · Inbox/ · Prompts/"]
     end
 
@@ -70,8 +70,6 @@ graph TB
         GCAL[Google Calendar]
         GMAIL[Gmail]
         OBS[Obsidian REST API\n:27123]
-        WHOOPAPI[Whoop API]
-        WITHAPI[Withings API]
         GROQ[Groq API\nWhisper voice]
         CLAUDE[Claude API\nAnthropic]
     end
@@ -107,19 +105,21 @@ graph TB
     ROUTER --> POLICY
     POLICY --> CTX
     SOUL_MD --> ROUTER
-    CTX --> HUB
     CTX --> FREUD
     CTX --> LINDA
     CTX --> SEAN
     CTX --> MEDIA
 
-    SOULS --> HUB
+    FREUD --> GRADER
+    GRADER --> RELAY
+    RELAY --> FREUD
+    RELAY --> MEDIA
+
     SOULS --> FREUD
     SOULS --> LINDA
     SOULS --> SEAN
     SOULS --> MEDIA
 
-    HUB --> CLAUDE
     FREUD --> CLAUDE
     LINDA --> GCAL
     LINDA --> GMAIL
@@ -128,7 +128,6 @@ graph TB
     SEAN --> CLAUDE
     MEDIA --> CLAUDE
 
-    HUB --> TIER2
     FREUD --> TIER2
     LINDA --> TIER2
     SEAN --> TIER2
@@ -140,12 +139,6 @@ graph TB
     OBS --> CF
     CF -->|:27123| OBS
 
-    SYNC -->|delta| WHOOPAPI
-    SYNC -->|delta| WITHAPI
-    SYNC --> TIER2
-
-    TOKENS --> WHOOPAPI
-    TOKENS --> WITHAPI
     TOKENS --> GCAL
 ```
 
@@ -216,13 +209,13 @@ agentCtx = {
 }
 ```
 
-Passed as third parameter to `handleToolCall`. Agents read prior results from other agents in the same turn — Health output informs Mind Coach context, Linda briefing context includes Sean's prior analysis.
+Passed as third parameter to `handleToolCall`. Agents read prior results from other agents in the same turn — e.g. Linda's briefing context can include Sean's prior research.
 
 ---
 
 ## Sticky Agent
 
-After a health, mind, VC, or Linda interaction, the active agent is stored in `channel_state`:
+After a mind coach, research, or Linda interaction, the active agent is stored in `channel_state`:
 
 ```sql
 channel TEXT PRIMARY KEY, active_agent TEXT, last_message INTEGER  -- Unix ms
@@ -231,6 +224,75 @@ channel TEXT PRIMARY KEY, active_agent TEXT, last_message INTEGER  -- Unix ms
 Subsequent messages on the same channel route to the sticky agent for 30 minutes without a Claude routing call (zero tokens). Say `md` or `reset` to clear.
 
 Timestamps stored as Unix milliseconds (not SQLite `datetime('now')`) to avoid BST timezone bugs.
+
+---
+
+## Agent Orchestration Patterns
+
+Four patterns emerged from running this system daily and watching it fail in specific,
+fixable ways. Each addresses a failure mode that prompt instructions alone could not
+reliably prevent.
+
+### Relay short-circuit
+
+The concierge calls specialists (Freud, Sean, Linda, Media) as tools. The naive
+approach — let the specialist's tool result come back, then give the concierge LLM
+another turn to "wrap up" — fails: the concierge LLM frequently discards the
+specialist's actual response and generates its own thin acknowledgement
+("Done — back with Freud.") instead of relaying it.
+
+The fix is a `RELAY_TOOLS` set in `concierge.js` (currently `mind_checkin`,
+`media_digest`). When one of these tools fires:
+
+1. Any preamble text from the concierge LLM is discarded
+2. The specialist's result is pushed directly to the response
+3. The loop breaks — no further LLM turn
+
+The specialist's words reach the user verbatim, with zero extra tokens spent on a
+wrapper turn.
+
+### Two-phase mind coach
+
+A reasoning/coaching agent (Freud) given both `save_memory` and a "respond to the
+user" capability in the same tool-call loop will sometimes call `save_memory` as its
+*only* action and end the turn — producing an empty response. The model treats
+"I've noted this" as having completed the task.
+
+The fix splits the turn into two phases:
+- **Phase 1** — `RESPOND_TOOLS` excludes `save_memory`. The model has no memory-write
+  escape hatch; it must produce text for the user.
+- **Phase 2** — fire-and-forget `save_memory` call, after the user already has their
+  answer. Failure here is invisible and harmless.
+
+### refl_* Ebbinghaus stability gate
+
+Soul files can emit `[LEARN: ...]` reflections, extracted and filed to `agent_memory`
+as `refl_*` keys. Loading these back unconditionally is dangerous: a single bad
+session can produce a reflection like "the user is looping, hold back" which, if
+reloaded next session, causes the agent to silence itself — and the silence produces
+more looping, reinforcing the bad reflection in a feedback loop.
+
+The gate: `refl_*` entries are only loaded back once `stability >= 2` — i.e. the same
+reflection has been reinforced across multiple sessions, not just observed once. When
+loaded, they're labelled "observations not directives" in the prompt, so they inform
+tone without overriding the agent's core character.
+
+### Boundary quality grader
+
+After a relay specialist returns (the `RELAY_TOOLS` path above), `gradeResponse()` runs
+a cheap Haiku call — binary YES/NO, ~10 tokens — asking whether the response
+substantively addressed the question. This sits at the `handleToolCall` boundary,
+before the result reaches the user:
+
+1. If YES, the result passes through unchanged.
+2. If NO, retry via `forceText: true` — strips the tools array from the API call
+   entirely, so the model has no choice but to produce prose.
+3. If the retry is still empty, return an honest error — never silence.
+4. The grader itself fails safe: on error or timeout, it returns `true` and the
+   original result passes through.
+
+This is a precursor to a managed "outcomes" grading API — same boundary point, same
+intent, swappable when one becomes available.
 
 ---
 
@@ -299,9 +361,7 @@ Not a CRM. No pipeline, no scoring. Captures relationship context that would oth
 3. Express routes mount
 4. app.listen()
 5. Telegram webhook registered with Tailscale URL
-6. health-sync.js fires (non-blocking, delta only)
-   ├── syncWhoop()      → fetch since MAX(date) in whoop_history
-   └── syncWithings()   → fetch since MAX(date) in withings_history
+6. Job queue worker starts (polls every 500ms)
 ```
 
 ---
@@ -327,14 +387,14 @@ Not a CRM. No pipeline, no scoring. Captures relationship context that would oth
 | Frontend | React 18 + Vite | Built to server/public |
 | AI | Anthropic Claude API | Haiku / Sonnet / Opus per agent |
 | Voice | Groq Whisper API | `whisper-large-v3-turbo`, free tier |
-| Database | SQLite (better-sqlite3) | Events, budget, memory, health |
+| Database | SQLite (better-sqlite3) | Events, budget, memory, jobs |
 | Notes | Obsidian + REST API | Port 27123, Cloudflare tunnel |
 | Server access | Tailscale | Permanent: `*.tail*.ts.net:3443` |
 | Obsidian tunnel | Cloudflare cloudflared | Ephemeral, vault only |
 | TLS | Tailscale cert | `tailscale cert`, 90-day renewal |
 | Auto-start | macOS launchd | `KeepAlive true` — restarts on crash |
 | Token refresh | cron (*/30) | scripts/refresh-tokens.sh |
-| Morning brief | cron (07:30) | scripts/morning-brief.sh |
+| Morning brief | cron (07:25) | scripts/warm-morning-brief.sh |
 | Maintenance | cron (00:00) | scripts/daily-maintenance.sh |
 
 ---

@@ -22,7 +22,7 @@ function escapeMarkdown(text) {
 /**
  * Split a long message into chunks at paragraph boundaries.
  */
-function chunk(text, maxLen = 4000) {
+export function chunk(text, maxLen = 4000) {
   if (text.length <= maxLen) return [text]
   const chunks = []
   let remaining = text
@@ -63,8 +63,9 @@ async function sendChunk(text) {
 
 export async function sendTelegram(text) {
   if (!text) return
-  for (const part of chunk(String(text))) {
-    await sendChunk(part)
+  const parts = chunk(String(text))
+  for (let i = 0; i < parts.length; i++) {
+    await sendChunk(i === 0 ? parts[i] : `(continued)\n${parts[i]}`)
   }
 }
 

@@ -123,7 +123,7 @@ export async function transcribeWhatsAppVoice(mediaUrl, accountSid, authToken) {
  *     if (text) {
  *       // treat transcribed text as a normal message
  *       logEvent('user', 'telegram_voice', text, text)
- *       await sendTelegram(`🎤 "${text}"`).catch(() => {}) // echo back so confirming what was heard
+ *       await sendTelegram(`🎤 "${text}"`).catch(() => {}) // echo back so the user knows what was heard
  *       await runConcierge(text, { channel: 'telegram' })
  *     }
  *     return

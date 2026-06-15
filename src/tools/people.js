@@ -3,7 +3,7 @@
  *
  * People are entities of type "person" — same atomic primitive as organisations.
  * Vault: People/firstname-lastname.md with YAML frontmatter
- * Rule: capture relationship and role — not a CRM. No pipeline, no scoring.
+ * Rule: capture relationship and role, not a CRM. No pipeline, no scoring.
  *
  * Auto-population hooks (to wire up later):
  *   - Calendar event with attendee name → findOrCreatePerson()
@@ -14,7 +14,7 @@
 import { readFileSync } from 'fs'
 import { join, dirname }  from 'path'
 import { fileURLToPath }  from 'url'
-import { writeNote, readNote, searchVault } from './obsidian.js'
+import { writeNote, readNote, searchVault, touchNote } from './obsidian.js'
 import { getUserProfile }                   from '../memory/db.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -46,7 +46,7 @@ created: ${today()}
 
 ## Context
 ${role ? `**Role:** ${role}` : ''}${org ? `  \n**Organisation:** [[${org}]]` : ''}
-**Relationship to user:** ${relationship || 'contact'}
+**Relationship to the user:** ${relationship || 'contact'}
 
 ## Notes
 ${notes || '_No notes yet._'}
@@ -85,7 +85,10 @@ export async function getPerson(name) {
   const match = results.find(r => r.path?.startsWith('People/'))
   if (!match) return null
   const content = await readNote(match.path).catch(() => null)
-  return content ? { path: match.path, name: match.name, content } : null
+  if (!content) return null
+  // Reinforce the vault note — reading a person is an access event
+  touchNote(match.path).catch(() => {})
+  return { path: match.path, name: match.name, content }
 }
 
 /**
@@ -124,5 +127,21 @@ export async function findOrCreateFromCalendar(attendeeName, eventTitle, eventDa
 export async function formatPeopleContext(entityName) {
   const people = await getPeopleForEntity(entityName)
   if (!people.length) return null
-  return `Known contacts at ${entityName}:\n${people.map(p => `- ${p.name}`).join('\n')}`
+
+  // Read each note for full context and reinforce on access
+  const details = await Promise.all(people.map(async p => {
+    const content = await readNote(p.path).catch(() => null)
+    if (content) touchNote(p.path).catch(() => {})
+    // Extract role/relationship from frontmatter for the briefing line
+    const roleMatch  = content?.match(/^role:\s*"?([^"\n]+)"?/m)
+    const orgMatch   = content?.match(/^org:\s*"?([^"\n]+)"?/m)
+    const relMatch   = content?.match(/^relationship:\s*"?([^"\n]+)"?/m)
+    const role       = roleMatch?.[1]?.trim()
+    const org        = orgMatch?.[1]?.trim()
+    const rel        = relMatch?.[1]?.trim()
+    const descriptor = [role, org ? `(${org})` : null, rel ? `— ${rel}` : null].filter(Boolean).join(' ')
+    return `- ${p.name}${descriptor ? ': ' + descriptor : ''}`
+  }))
+
+  return `Known contacts at ${entityName}:\n${details.join('\n')}`
 }

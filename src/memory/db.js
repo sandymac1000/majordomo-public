@@ -8,10 +8,8 @@
  *   events          — interaction log, all channels
  *   agent_memory    — agent KV store with Ebbinghaus decay fields
  *   token_budget    — daily token tracking + extensions
- *   facts           — User stable identity facts (seeded from config/user.json)
- *   sandy_prefs     — User preferences/style (seeded from config/user.json)
- *   whoop_history   — Whoop health time-series
- *   withings_history — Withings weight time-series
+ *   facts           — user's stable identity facts (seeded from config/user.json)
+ *   user_prefs      — user's preferences/style (seeded from config/user.json)
  */
 
 import Database from 'better-sqlite3'
@@ -63,7 +61,7 @@ db.exec(`
     updated_at TEXT DEFAULT (datetime('now'))
   );
 
-  CREATE TABLE IF NOT EXISTS sandy_prefs (
+  CREATE TABLE IF NOT EXISTS user_prefs (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     category   TEXT NOT NULL,
     content    TEXT NOT NULL,
@@ -71,44 +69,6 @@ db.exec(`
     frequency  INTEGER DEFAULT 1,
     last_seen  TEXT DEFAULT (datetime('now')),
     created_at TEXT DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS whoop_history (
-    date             TEXT NOT NULL PRIMARY KEY,
-    recovery_score   REAL,
-    hrv_rmssd        REAL,
-    resting_hr       REAL,
-    sleep_performance REAL,
-    sleep_efficiency REAL,
-    strain           REAL,
-    raw_json         TEXT,
-    created_at       TEXT DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS withings_history (
-    date          TEXT NOT NULL PRIMARY KEY,
-    weight_kg     REAL,
-    fat_percent   REAL,
-    fat_mass_kg   REAL,
-    muscle_mass_kg REAL,
-    hydration_kg  REAL,
-    bone_mass_kg  REAL,
-    created_at    TEXT DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS oura_history (
-    date             TEXT NOT NULL PRIMARY KEY,
-    readiness_score  REAL,
-    hrv_rmssd        REAL,
-    resting_hr       REAL,
-    spo2_avg         REAL,
-    sleep_score      REAL,
-    sleep_efficiency REAL,
-    deep_sleep_min   REAL,
-    rem_sleep_min    REAL,
-    breath_avg       REAL,
-    raw_json         TEXT,
-    created_at       TEXT DEFAULT (datetime('now'))
   );
 `)
 
@@ -126,25 +86,58 @@ for (const [col, def] of [
   }
 }
 
-if (!_cols('whoop_history').includes('spo2_percent')) {
-  db.exec(`ALTER TABLE whoop_history ADD COLUMN spo2_percent REAL`)
-}
+// Job queue — async task execution with retry and stall recovery
+db.exec(`
+  CREATE TABLE IF NOT EXISTS jobs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    type        TEXT    NOT NULL,
+    status      TEXT    NOT NULL DEFAULT 'queued',
+    channel     TEXT    NOT NULL,
+    input_json  TEXT    NOT NULL DEFAULT '{}',
+    result_text TEXT,
+    error       TEXT,
+    priority    INTEGER NOT NULL DEFAULT 5,
+    retries     INTEGER NOT NULL DEFAULT 0,
+    max_retries INTEGER NOT NULL DEFAULT 2,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+    started_at  TEXT,
+    done_at     TEXT
+  );
+  CREATE INDEX IF NOT EXISTS jobs_status_priority ON jobs(status, priority, id);
+`)
+
+// Agent outcome log — feeds reliability scoring in the router
+db.exec(`
+  CREATE TABLE IF NOT EXISTS agent_outcomes (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent_id  TEXT NOT NULL,
+    job_type  TEXT NOT NULL,
+    success   INTEGER NOT NULL,
+    ts        TEXT DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS agent_outcomes_agent_ts ON agent_outcomes(agent_id, ts);
+`)
+
 // Backfill last_accessed for existing rows that have none
 db.prepare(`UPDATE agent_memory SET last_accessed = updated_at WHERE last_accessed IS NULL`).run()
+
+// notified flag — prevents notifyFailures() from spamming the same failure
+if (!_cols('jobs').includes('notified')) {
+  db.exec(`ALTER TABLE jobs ADD COLUMN notified INTEGER DEFAULT 0`)
+  // Mark all existing failed jobs as already notified so we don't replay history
+  db.prepare(`UPDATE jobs SET notified=1 WHERE status='failed'`).run()
+}
 
 if (!_cols('events').includes('user_message')) {
   db.exec(`ALTER TABLE events ADD COLUMN user_message TEXT`)
 }
 
-// Migrate old 'preferences' table data into sandy_prefs if it exists and has the old schema
+// Deduplicate user_prefs — writePreference() had a LIKE-match bug that created duplicates.
+// Keep the oldest row per (category, content), then enforce uniqueness going forward.
 try {
-  const oldPrefs = db.prepare(`SELECT * FROM preferences LIMIT 1`).get()
-  if (oldPrefs && 'category' in oldPrefs) {
-    const rows = db.prepare(`SELECT category, content, confidence, frequency, last_seen, created_at FROM preferences`).all()
-    const insert = db.prepare(`INSERT OR IGNORE INTO sandy_prefs (category, content, confidence, frequency, last_seen, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
-    for (const r of rows) insert.run(r.category, r.content, r.confidence, r.frequency, r.last_seen, r.created_at)
-  }
-} catch { /* preferences table doesn't exist or wrong schema — skip */ }
+  db.exec(`DELETE FROM user_prefs WHERE id NOT IN (SELECT MIN(id) FROM user_prefs GROUP BY category, content)`)
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_user_prefs_uniq ON user_prefs(category, content)`)
+} catch { /* index may already exist */ }
 
 // --- Events ---
 
@@ -201,7 +194,8 @@ export const setPreference = (agent_id, key, value) => {
  * Memories below threshold are still returned but flagged as fading.
  */
 export const loadAgentMemory = (agent_id, threshold = 0.1) => {
-  const rows = db.prepare(`SELECT * FROM agent_memory WHERE agent_id=?`).all(agent_id)
+  // ORDER BY stability DESC so the cap keeps the most consolidated memories if we ever hit it
+  const rows = db.prepare(`SELECT * FROM agent_memory WHERE agent_id=? ORDER BY stability DESC LIMIT 30`).all(agent_id)
   const now = Date.now()
   return rows.map(r => {
     const daysSince = (now - new Date(r.last_accessed).getTime()) / 86400000
@@ -214,12 +208,12 @@ export const loadAgentMemory = (agent_id, threshold = 0.1) => {
 
 export const getUserProfile = () => {
   const facts   = db.prepare(`SELECT key, value FROM facts ORDER BY updated_at DESC`).all()
-  const prefs   = db.prepare(`SELECT category, content FROM sandy_prefs ORDER BY confidence * frequency DESC`).all()
+  const prefs   = db.prepare(`SELECT DISTINCT category, content FROM user_prefs ORDER BY confidence * frequency DESC LIMIT 120`).all()
 
-  // Also load from user.json for roles/interests
+  // Also load from sandy.json for roles/interests
   let config = {}
   try {
-    config = JSON.parse(readFileSync(join(__dirname, '../../config/user.json'), 'utf8'))
+    config = JSON.parse(readFileSync(join(__dirname, '../../config/sandy.json'), 'utf8'))
   } catch { /* config not available */ }
 
   let profile = '## User Profile\n\n'
@@ -264,12 +258,12 @@ export const trackTokens = (count) => {
   `).run(today, count, count)
 }
 
-// Load budget config from user.json
+// Load budget config from sandy.json
 let _budgetConfig = null
 function budgetConfig() {
   if (!_budgetConfig) {
     try {
-      const cfg = JSON.parse(readFileSync(join(__dirname, '../../config/user.json'), 'utf8'))
+      const cfg = JSON.parse(readFileSync(join(__dirname, '../../config/sandy.json'), 'utf8'))
       _budgetConfig = cfg.token_budget || {}
     } catch { _budgetConfig = {} }
   }
@@ -361,20 +355,15 @@ export const touchStickyAgent = (channel) => {
   db.prepare(`UPDATE channel_state SET last_message=datetime('now') WHERE channel=?`).run(channel)
 }
 
-// --- Health sync staleness ---
+// --- Recent job errors (for concierge self-diagnosis context) ---
 
-export const getHealthSyncAge = () => {
-  const row = db.prepare(`SELECT created_at FROM whoop_history ORDER BY created_at DESC LIMIT 1`).get()
-  if (!row) return Infinity
-  return (Date.now() - new Date(row.created_at).getTime()) / 60000
+export const getRecentJobErrors = (minutesBack = 5) => {
+  return db.prepare(
+    `SELECT type, error FROM jobs WHERE status='failed' AND done_at > datetime('now', ? || ' minutes') ORDER BY done_at DESC LIMIT 5`
+  ).all(`-${minutesBack}`)
 }
 
-export const getLatestHealthSyncTime = () => {
-  const row = db.prepare(`SELECT created_at FROM whoop_history ORDER BY created_at DESC LIMIT 1`).get()
-  return row?.created_at || null
-}
-
-// --- External agent call tracking (separate from Anthropic token budget) ---
+// --- External agent call tracking (per-agent daily budget, separate from Anthropic tokens) ---
 
 export const trackExternalAgentCall = (agentId) => {
   logEvent(`external:${agentId}`, 'call', agentId)
@@ -394,12 +383,37 @@ export const writeFact = (key, value) => {
 }
 
 export const writePreference = (category, content) => {
-  const existing = db.prepare(`SELECT id, frequency FROM sandy_prefs WHERE category=? AND content LIKE ?`).get(category, `%${content.slice(0, 30)}%`)
+  const existing = db.prepare(`SELECT id FROM user_prefs WHERE category=? AND content=?`).get(category, content)
   if (existing) {
-    db.prepare(`UPDATE sandy_prefs SET frequency=frequency+1, confidence=MIN(1.0,confidence+0.1), last_seen=datetime('now') WHERE id=?`).run(existing.id)
+    db.prepare(`UPDATE user_prefs SET frequency=frequency+1, confidence=MIN(1.0,confidence+0.1), last_seen=datetime('now') WHERE id=?`).run(existing.id)
   } else {
-    db.prepare(`INSERT INTO sandy_prefs (category, content) VALUES (?, ?)`).run(category, content)
+    db.prepare(`INSERT OR IGNORE INTO user_prefs (category, content) VALUES (?, ?)`).run(category, content)
   }
+}
+
+// --- Agent reliability (for router skip logic) ---
+
+const MIN_RELIABILITY_SAMPLES = 5
+
+export const recordOutcome = (agentId, jobType, success) => {
+  try {
+    db.prepare(`INSERT INTO agent_outcomes (agent_id, job_type, success) VALUES (?, ?, ?)`)
+      .run(agentId, jobType, success ? 1 : 0)
+  } catch { /* never block the main path */ }
+}
+
+// Returns null if fewer than MIN_RELIABILITY_SAMPLES observations in the window —
+// callers treat null as "assume reliable" (cold start / insufficient data).
+export const getAgentReliability = (agentId, windowDays = 7) => {
+  try {
+    const cutoff = new Date(Date.now() - windowDays * 86400000).toISOString()
+    const row = db.prepare(`
+      SELECT COUNT(*) as total, COALESCE(SUM(success), 0) as wins
+      FROM agent_outcomes WHERE agent_id = ? AND ts > ?
+    `).get(agentId, cutoff)
+    if (!row || row.total < MIN_RELIABILITY_SAMPLES) return null
+    return row.wins / row.total
+  } catch { return null }
 }
 
 export default db

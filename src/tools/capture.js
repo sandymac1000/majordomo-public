@@ -23,7 +23,7 @@ let client
 
 function loadEntities() {
   try {
-    const sandy = JSON.parse(readFileSync(join(__dirname, '../../config/user.json'), 'utf8'))
+    const sandy = JSON.parse(readFileSync(join(__dirname, '../../config/sandy.json'), 'utf8'))
     const orgs   = (sandy.entities?.orgs   || []).map(e => e.name)
     const people = (sandy.entities?.people || []).map(e => e.name)
     return [...orgs, ...people]
@@ -61,7 +61,7 @@ function timestamp() {
  *
  * @param {Buffer} imageBuffer — raw image bytes
  * @param {string} mimeType    — 'image/jpeg' | 'image/png' | 'image/webp'
- * @param {string} caption     — User's caption / intent note (may be empty)
+ * @param {string} caption     — the user's caption / intent note (may be empty)
  * @returns {{ path: string, title: string, entities: string[] }}
  */
 export async function captureImage(imageBuffer, mimeType = 'image/jpeg', caption = '') {
@@ -88,7 +88,7 @@ export async function captureImage(imageBuffer, mimeType = 'image/jpeg', caption
           '  key_points: array of 3-6 bullet points (strings, no leading dash)',
           '  content_type: one of article | chart | table | photo | screenshot | document | whiteboard | other',
           '  source: publication or source name if visible, else null',
-          caption ? `\nNote: "${caption}" — use this to inform the title and context.` : '',
+          caption ? `\nUser's note: "${caption}" — use this to inform the title and context.` : '',
           'Output ONLY the JSON, no markdown wrapper.',
         ].filter(Boolean).join('\n'),
       },
@@ -132,7 +132,7 @@ tags: [inbox, capture]
 
 # ${extracted.title}
 
-${caption ? `> **Note:** ${caption}\n` : ''}
+${caption ? `> **User's note:** ${caption}\n` : ''}
 ## Summary
 ${extracted.summary}
 
@@ -240,7 +240,7 @@ export async function captureUrl(url, caption = '') {
 
     const userMsg = [
       `URL: ${url}`,
-      caption ? `Note: "${caption}"` : '',
+      caption ? `User's note: "${caption}"` : '',
       pageText ? `\nPage content:\n${pageText}` : '\n(Page could not be fetched — use URL and note only)',
     ].filter(Boolean).join('\n')
 
@@ -293,7 +293,7 @@ fetched: ${fetchedOk}
 
 # ${extracted.title}
 
-${caption ? `> **Note:** ${caption}\n` : ''}
+${caption ? `> **User's note:** ${caption}\n` : ''}
 ## Summary
 ${extracted.summary || '_No summary extracted._'}
 
@@ -318,7 +318,7 @@ fetched: ${fetchedOk}
 
 # ${extracted.title}
 
-${caption ? `> **Note:** ${caption}\n` : ''}
+${caption ? `> **User's note:** ${caption}\n` : ''}
 ## Summary
 ${extracted.summary || '_No summary extracted._'}
 

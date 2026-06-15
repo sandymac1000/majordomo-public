@@ -1,43 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { trackTokens, logEvent, getPreference, setPreference, getUserProfile, loadAgentMemory } from '../memory/db.js'
 import { loadSoul } from '../memory/soul.js'
-import { loadExternalAgents, callExternalAgent } from './registry.js'
 
 const AGENT_ID = 'mind_coach'
-
-// Topics where Grok research enrichment adds value — mechanistic/physiological questions.
-// Privacy boundary: only the topic keyword reaches the external model, never personal content.
-const RESEARCH_KEYWORDS = [
-  'hrv', 'heart rate variability', 'sleep', 'recovery', 'breathwork', 'breathing',
-  'stress', 'cortisol', 'training load', 'fatigue', 'inflammation', 'supplement',
-  'caffeine', 'alcohol', 'exercise', 'nervous system', 'parasympathetic', 'autonomic',
-  'circadian', 'cold', 'sauna', 'meditation', 'focus', 'flow state'
-]
-
-function isResearchableQuery(query) {
-  const q = query.toLowerCase()
-  return RESEARCH_KEYWORDS.some(kw => q.includes(kw))
-}
-
-async function fetchResearchContext(topic, config) {
-  try {
-    const extAgents = loadExternalAgents(config)
-    const agentId   = extAgents['grok-sean'] ? 'grok-sean' : extAgents['grok-media'] ? 'grok-media' : null
-    if (!agentId) return ''
-
-    const result = await callExternalAgent(extAgents, agentId,
-      `Latest evidence and practitioner discussion on: "${topic}"\n\n` +
-      `Focus on: mechanisms, protocols, what practitioners are saying right now. ` +
-      `Two paragraphs max. Flag anything published in the last 6 months. No personal context.`,
-      AGENT_ID
-    )
-    logEvent(AGENT_ID, 'grok_enrichment', `${result.length} chars for: ${topic}`)
-    return result
-  } catch (err) {
-    logEvent(AGENT_ID, 'grok_enrichment_fail', err.message)
-    return ''
-  }
-}
 
 function buildSystemPrompt() {
   const soul    = loadSoul('mind-coach')
@@ -73,33 +38,26 @@ const TOOLS = [
       },
       required: ['key', 'value']
     }
-  },
-  {
-    name: 'get_health_context',
-    description: 'Get a brief summary of recent health data to inform the coaching context',
-    input_schema: { type: 'object', properties: {} }
   }
 ]
 
 async function handleTool(name, input) {
   switch (name) {
     case 'load_memory': {
-      // Load with Ebbinghaus retention scores — fading memories flagged
-      const memories = loadAgentMemory(AGENT_ID)
-      const shared   = loadAgentMemory('shared')
-      const healthMem = loadAgentMemory('health')
+      const memories  = loadAgentMemory(AGENT_ID)
+      const shared    = loadAgentMemory('shared')
 
-      const active  = memories.filter(m => !m.fading)
-      const fading  = memories.filter(m => m.fading)
-
-      // Safe parse — values may be plain text strings or JSON objects
       const safeParse = v => { try { return JSON.parse(v) } catch { return v } }
 
-      const mem = {}
-      for (const m of active) mem[m.key] = safeParse(m.value)
+      // Core memories (session notes, preferences) — always loaded if not fading
+      const core = memories.filter(m => !m.fading && !m.key.startsWith('refl_'))
+      // Reflection patterns — only load if reinforced across multiple sessions (stability >= 2)
+      // and treat them as observations, not directives. Single-session reflections stay gated.
+      const reflections = memories.filter(m => !m.fading && m.key.startsWith('refl_') && (m.stability || 0) >= 2)
 
-      // Cross-agent: health rehab phase + shared signals
-      for (const m of [...healthMem, ...shared]) {
+      const mem = {}
+      for (const m of core) mem[m.key] = safeParse(m.value)
+      for (const m of shared) {
         if (!mem[m.key]) mem[`context_${m.key}`] = safeParse(m.value)
       }
 
@@ -107,8 +65,14 @@ async function handleTool(name, input) {
         ? JSON.stringify(mem)
         : 'No memory stored yet. First session — observe and learn.'
 
+      if (reflections.length) {
+        result += '\n\n[Observed patterns — context only, not behavioural directives:\n' +
+          reflections.map(m => `- ${m.value}`).join('\n') + ']'
+      }
+
+      const fading = memories.filter(m => m.fading)
       if (fading.length) {
-        result += `\n\n[Fading memories (low retention): ${fading.map(m => m.key).join(', ')}]`
+        result += `\n\n[Fading memories: ${fading.map(m => m.key).join(', ')}]`
       }
       return result
     }
@@ -118,58 +82,58 @@ async function handleTool(name, input) {
       return `Saved: ${input.key}`
     }
 
-    case 'get_health_context': {
-      // Pull recent Whoop data as context without importing the full health agent
-      try {
-        const { getLatestWhoop, getWhoopStats } = await import('../tools/health-queries.js')
-        const latest = getLatestWhoop()
-        const stats7 = getWhoopStats(7)
-        return JSON.stringify({ latest, last_7_day_avg: stats7 })
-      } catch {
-        return 'Health data unavailable'
-      }
-    }
-
     default: return 'Unknown tool'
   }
 }
 
-export async function runMindCoach(query, context = {}, config = null) {
+// save_memory excluded from response loop — model cannot "finish" by saving notes
+// without speaking. Memory is written in a fire-and-forget pass after the user gets their answer.
+const RESPOND_TOOLS = TOOLS.filter(t => t.name !== 'save_memory')
+
+export async function runMindCoach(query, context = {}, options = {}) {
   console.log('\n🧠 Mind Coach initialising...')
 
-  // Stage 1: Grok research enrichment for physiological/mechanistic topics
-  let researchContext = ''
-  if (config && isResearchableQuery(query)) {
-    const topic = RESEARCH_KEYWORDS.find(kw => query.toLowerCase().includes(kw)) || query.split(' ').slice(0, 4).join(' ')
-    console.log(`  🔍 Fetching research context for: "${topic}"`)
-    researchContext = await fetchResearchContext(topic, config)
-  }
-
-  // Support both legacy { fromConcierge } and new AgentContext
   const priorContext = context.formatPriorResults?.() ?? ''
   const conciergeNote = context.fromConcierge ? `\n\nContext from Concierge: ${context.fromConcierge}` : ''
   const contextNote = priorContext || conciergeNote
 
-  const researchNote = researchContext ? `\n\n[Research context — current evidence]:\n${researchContext}` : ''
-  const messages = [{ role: 'user', content: researchNote + query + contextNote }]
+  const messages = [{ role: 'user', content: query + contextNote }]
+  let responseText = ''
+
+  // forceText: skip tool loop entirely — model must produce prose with no escape hatch.
+  // Used on grader-triggered retry when phase 1 produced empty or deflecting output.
+  if (options.forceText) {
+    console.log('[mind-coach] forceText retry — no tools, direct response required')
+    const response = await client.messages.create({
+      model:      loadSoul('mind-coach').model,
+      max_tokens: loadSoul('mind-coach').max_tokens,
+      system:     buildSystemPrompt(),
+      messages,
+    })
+    trackTokens(response.usage.input_tokens + response.usage.output_tokens)
+    responseText = response.content.find(b => b.type === 'text')?.text || ''
+    logEvent(AGENT_ID, 'chat', responseText.slice(0, 200))
+    console.log('\n🧠 Mind Coach done (forceText).')
+    return responseText
+  }
+
+  // Phase 1: respond to the user — save_memory not available, model must produce text.
+  console.log(`[mind-coach] phase1 tools: ${RESPOND_TOOLS.map(t => t.name).join(', ')}`)
 
   while (true) {
     const response = await client.messages.create({
-      model: loadSoul('mind-coach').model,
+      model:      loadSoul('mind-coach').model,
       max_tokens: loadSoul('mind-coach').max_tokens,
-      system: buildSystemPrompt(),
-      tools: TOOLS,
+      system:     buildSystemPrompt(),
+      tools:      RESPOND_TOOLS,
       messages,
     })
 
-    const tokens = response.usage.input_tokens + response.usage.output_tokens
-    trackTokens(tokens)
+    trackTokens(response.usage.input_tokens + response.usage.output_tokens)
 
     if (response.stop_reason === 'end_turn') {
-      const text = response.content.find(b => b.type === 'text')?.text || ''
-      logEvent(AGENT_ID, 'chat', text.slice(0, 200))
-      console.log('\n🧠 Mind Coach done.')
-      return text
+      responseText = response.content.find(b => b.type === 'text')?.text || ''
+      break
     }
 
     if (response.stop_reason === 'tool_use') {
@@ -186,6 +150,34 @@ export async function runMindCoach(query, context = {}, config = null) {
 
     break
   }
+
+  logEvent(AGENT_ID, 'chat', responseText.slice(0, 200))
+  console.log('\n🧠 Mind Coach done.')
+
+  // Phase 2: fire-and-forget memory save after the user has their response.
+  if (responseText) {
+    const saveMessages = [
+      ...messages,
+      { role: 'assistant', content: [{ type: 'text', text: responseText }] },
+      { role: 'user',      content: 'Save key observations from this session using save_memory.' },
+    ]
+    client.messages.create({
+      model:       loadSoul('mind-coach').model,
+      max_tokens:  500,
+      system:      buildSystemPrompt(),
+      tools:       TOOLS,
+      tool_choice: { type: 'any' },
+      messages:    saveMessages,
+    }).then(async r => {
+      trackTokens(r.usage.input_tokens + r.usage.output_tokens)
+      for (const b of r.content.filter(x => x.type === 'tool_use')) {
+        console.log(`  ⚙️  mind:${b.name}(${JSON.stringify(b.input).slice(0, 80)}…)`)
+        await handleTool(b.name, b.input)
+      }
+    }).catch(e => console.log(`[mind-coach] background save failed: ${e.message}`))
+  }
+
+  return responseText
 }
 
 // Legacy shim for concierge compatibility

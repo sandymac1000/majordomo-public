@@ -54,3 +54,51 @@ export async function searchVault(query) {
 export async function listFolder(folder) {
   return obsidianFetch(`/vault/${folder ? folder + '/' : ''}`)
 }
+
+/**
+ * Touch a vault note — update its Ebbinghaus frontmatter fields.
+ * Called whenever a note is read by an agent, reinforcing its stability.
+ *
+ * Updates: touch_count, last_touched, stability
+ * Uses the same reinforcement formula as agent_memory: S' = S × (1 + 0.3/√n)
+ *
+ * Non-fatal: if the note has no frontmatter or the write fails, silently returns.
+ */
+export async function touchNote(path) {
+  let content
+  try { content = await readNote(path) } catch { return }
+  if (typeof content !== 'string' || !content.includes('---')) return
+
+  const today = new Date().toISOString().slice(0, 10)
+
+  const countMatch = content.match(/^touch_count:\s*(\d+)/m)
+  const stabMatch  = content.match(/^stability:\s*([\d.]+)/m)
+
+  const oldCount = countMatch ? parseInt(countMatch[1])    : 0
+  const oldStab  = stabMatch  ? parseFloat(stabMatch[1])   : 1.0
+  const newCount = oldCount + 1
+  const newStab  = oldStab * (1 + 0.3 / Math.sqrt(Math.max(newCount, 1)))
+  const newStabR = Math.round(newStab * 100) / 100
+
+  let updated = content
+
+  if (countMatch) {
+    updated = updated.replace(/^touch_count:\s*\d+/m,  `touch_count: ${newCount}`)
+  } else {
+    updated = updated.replace(/^---\n/, `---\ntouch_count: ${newCount}\n`)
+  }
+
+  if (updated.match(/^last_touched:/m)) {
+    updated = updated.replace(/^last_touched:\s*.+/m, `last_touched: ${today}`)
+  } else {
+    updated = updated.replace(/^---\n/, `---\nlast_touched: ${today}\n`)
+  }
+
+  if (stabMatch) {
+    updated = updated.replace(/^stability:\s*[\d.]+/m, `stability: ${newStabR}`)
+  } else {
+    updated = updated.replace(/^---\n/, `---\nstability: ${newStabR}\n`)
+  }
+
+  try { await writeNote(path, updated) } catch { /* non-fatal */ }
+}

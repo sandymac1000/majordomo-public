@@ -3,7 +3,6 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { workSecretaryTools } from './work-secretary.js'
-import { getDailySummary, getWorkouts, getBodyMeasurement } from './whoop.js'
 import express from 'express'
 import { writeFileSync, mkdirSync } from 'fs'
 import { join } from 'path'
@@ -16,13 +15,10 @@ app.post('/mcp', async (req, res) => {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: [
-      { name: 'get_today_events', description: "Get your Google Calendar events for today", inputSchema: { type: 'object', properties: {} } },
-      { name: 'get_week_events', description: "Get your Google Calendar events for next 7 days", inputSchema: { type: 'object', properties: {} } },
-      { name: 'get_recent_emails', description: "Get recent emails from your Gmail inbox", inputSchema: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'number' } } } },
-      { name: 'get_whoop_daily', description: "Get Whoop recovery, sleep and strain data for today", inputSchema: { type: 'object', properties: {} } },
-      { name: 'get_whoop_workouts', description: "Get your recent Whoop workout history", inputSchema: { type: 'object', properties: { limit: { type: 'number', description: 'Number of workouts to return, default 5' } } } },
-      { name: 'get_whoop_body', description: "Get body measurements from Whoop", inputSchema: { type: 'object', properties: {} } },
-      { name: 'write_file', description: 'Write a markdown document to the outputs folder on the Mac Mini. Use for training plans, meeting notes, health summaries, any document to save locally.', inputSchema: { type: 'object', properties: { filename: { type: 'string', description: 'filename without path, e.g. training-plan.md' }, content: { type: 'string', description: 'markdown content' } }, required: ['filename', 'content'] } },
+      { name: 'get_today_events', description: "Get the user's Google Calendar events for today", inputSchema: { type: 'object', properties: {} } },
+      { name: 'get_week_events', description: "Get the user's Google Calendar events for next 7 days", inputSchema: { type: 'object', properties: {} } },
+      { name: 'get_recent_emails', description: "Get recent emails from the user's Gmail inbox", inputSchema: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'number' } } } },
+      { name: 'write_file', description: 'Write a markdown document to the outputs folder on the server. Use for plans, meeting notes, summaries, any document the user should be able to download.', inputSchema: { type: 'object', properties: { filename: { type: 'string', description: 'filename without path, e.g. meeting-notes.md' }, content: { type: 'string', description: 'markdown content' } }, required: ['filename', 'content'] } },
     ]
   }))
 
@@ -33,9 +29,6 @@ app.post('/mcp', async (req, res) => {
       if (name === 'get_today_events') result = await workSecretaryTools.get_today()
       else if (name === 'get_week_events') result = await workSecretaryTools.get_week()
       else if (name === 'get_recent_emails') result = await workSecretaryTools.get_emails({ query: args?.query, limit: args?.limit })
-      else if (name === 'get_whoop_daily') result = await getDailySummary()
-      else if (name === 'get_whoop_workouts') result = await getWorkouts(args?.limit || 5)
-      else if (name === 'get_whoop_body') result = await getBodyMeasurement()
       else if (name === 'write_file') {
         const outputDir = join(process.cwd(), 'outputs')
         mkdirSync(outputDir, { recursive: true })

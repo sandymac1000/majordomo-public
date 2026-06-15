@@ -40,12 +40,11 @@ const C = {
 }
 
 const AGENTS = [
-  { id: 'concierge',      label: 'Concierge',     initial: 'C',  color: '#BA7517', bg: '#FAEEDA', text: '#633806' },
-  { id: 'work_secretary', label: 'Work Secretary', initial: 'W',  color: '#1D9E75', bg: '#E1F5EE', text: '#085041' },
-  { id: 'vc_associate',   label: 'VC Associate',   initial: 'VC', color: '#378ADD', bg: '#E6F1FB', text: '#0C447C' },
-  { id: 'health',         label: 'Health',         initial: 'H',  color: '#D85A30', bg: '#FAECE7', text: '#712B13' },
-  { id: 'mind_coach',     label: 'Mind Coach',     initial: 'MC', color: '#639922', bg: '#EAF3DE', text: '#27500A' },
-  { id: 'media',          label: 'Media',          initial: 'M',  color: '#7F77DD', bg: '#EEEDFE', text: '#3C3489' },
+  { id: 'concierge',         label: 'Concierge',         initial: 'C',  color: '#BA7517', bg: '#FAEEDA', text: '#633806' },
+  { id: 'work_secretary',    label: 'Work Secretary',    initial: 'W',  color: '#1D9E75', bg: '#E1F5EE', text: '#085041' },
+  { id: 'research_associate', label: 'Research Associate', initial: 'R', color: '#378ADD', bg: '#E6F1FB', text: '#0C447C' },
+  { id: 'mind_coach',        label: 'Mind Coach',        initial: 'MC', color: '#639922', bg: '#EAF3DE', text: '#27500A' },
+  { id: 'media',             label: 'Media',             initial: 'M',  color: '#7F77DD', bg: '#EEEDFE', text: '#3C3489' },
 ]
 
 const TABS = ['Dashboard', 'Media', 'Work', 'Write', 'Log', 'System']
@@ -104,7 +103,7 @@ function Dashboard({ budget }) {
 
   const groups = [
     { label: 'Infrastructure',  keys: ['Obsidian API', 'SQLite'] },
-    { label: 'Auth & OAuth',    keys: ['Google OAuth', 'Whoop', 'Withings'] },
+    { label: 'Auth & OAuth',    keys: ['Google OAuth'] },
     { label: 'Channels',        keys: ['WhatsApp / Twilio', 'Telegram Bot', 'Morning Brief (cron)'] },
     { label: 'Budget',          keys: ['Token Budget'] },
   ]
@@ -130,7 +129,7 @@ function Dashboard({ budget }) {
                     return (
                       <div key={k} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
                         <StatusDot status={s.status} />
-                        <div>
+                        <div style={{ flex: 1 }}>
                           <div style={{ fontSize: '15px', fontFamily: "'DM Sans', sans-serif", fontWeight: 600, color: C.ink }}>{k}</div>
                           <div style={{ ...monoSm, fontSize: '12px' }}>{s.detail}</div>
                         </div>
@@ -693,7 +692,7 @@ function Ingest() {
           <textarea
             value={instruction}
             onChange={e => setInstruction(e.target.value)}
-            placeholder="e.g. This is the Q3 board pack — prep my notes for Tuesday"
+            placeholder="e.g. This is the quarterly report — prep my notes for Tuesday"
             style={{
               width: '100%', minHeight: '100px', padding: '12px 16px',
               fontFamily: 'Georgia, serif', fontSize: '16px', lineHeight: 1.6,
@@ -831,7 +830,7 @@ function Research() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', height: '100%' }}>
       <div>
-        <div style={sectionLabel}>VC Research</div>
+        <div style={sectionLabel}>Research Associate</div>
         <div style={{ display: 'flex', gap: '12px' }}>
           <input
             value={topic} onChange={e => setTopic(e.target.value)}
@@ -1017,6 +1016,235 @@ function MemoryPanel() {
   )
 }
 
+function PromotionPanel() {
+  const [candidates, setCandidates] = useState([])
+  const [loading, setLoading]       = useState(true)
+  const [editing, setEditing]       = useState({})  // id → text being edited
+
+  const load = () => {
+    fetch('/api/memory/promotions')
+      .then(r => r.json())
+      .then(d => { setCandidates(d.candidates || []); setLoading(false) })
+      .catch(() => setLoading(false))
+  }
+
+  useEffect(() => { load() }, [])
+
+  const accept = async (id) => {
+    const text = editing[id] || undefined
+    await fetch(`/api/memory/promotions/${id}/accept`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    })
+    setCandidates(c => c.filter(x => x.id !== id))
+  }
+
+  const reject = async (id) => {
+    await fetch(`/api/memory/promotions/${id}/reject`, { method: 'POST' })
+    setCandidates(c => c.filter(x => x.id !== id))
+  }
+
+  if (loading) return null
+  if (!candidates.length) return (
+    <div style={{ padding: '1rem 0', borderTop: `1px solid ${C.border}`, marginTop: '1.5rem' }}>
+      <div style={{ ...sectionLabel, marginBottom: '0.5rem' }}>Learned behaviours</div>
+      <div style={{ fontSize: '13px', color: C.muted, fontFamily: "'DM Sans', sans-serif" }}>
+        No promotions pending.
+      </div>
+    </div>
+  )
+
+  const agentColour = a => ({
+    'work-secretary': '#6B7FD7', mind_coach: '#C47FD0', research_associate: '#378ADD',
+  }[a] || C.muted)
+
+  return (
+    <div style={{ borderTop: `1px solid ${C.border}`, marginTop: '1.5rem', paddingTop: '1rem' }}>
+      <div style={{ ...sectionLabel, marginBottom: '4px' }}>
+        Learned behaviours — pending promotion
+      </div>
+      <div style={{ fontSize: '12px', color: C.muted, fontFamily: "'DM Sans', sans-serif", marginBottom: '0.75rem' }}>
+        These patterns have been reinforced enough to become character. Accept to promote to soul doc. Edit before accepting if needed.
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {candidates.map(c => (
+          <div key={c.id} style={{
+            padding: '10px 14px', borderRadius: '8px',
+            background: C.surface, border: `1px solid ${C.border}`,
+            fontFamily: "'DM Sans', sans-serif",
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+              <span style={{
+                fontSize: '11px', fontWeight: 600, color: agentColour(c.agentId),
+                background: agentColour(c.agentId) + '22', borderRadius: '4px',
+                padding: '2px 7px',
+              }}>{c.agentId}</span>
+              <span style={{ fontSize: '11px', color: C.muted }}>
+                reinforced {c.reinforced}× · stability {c.stability?.toFixed(1)}
+              </span>
+            </div>
+            <textarea
+              value={editing[c.id] ?? c.text}
+              onChange={e => setEditing(ed => ({ ...ed, [c.id]: e.target.value }))}
+              rows={2}
+              style={{
+                width: '100%', boxSizing: 'border-box',
+                background: 'transparent', border: `1px solid ${C.border}`,
+                borderRadius: '6px', padding: '6px 8px',
+                fontSize: '13px', color: C.ink, fontFamily: "'DM Sans', sans-serif",
+                resize: 'vertical',
+              }}
+            />
+            <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
+              <button onClick={() => accept(c.id)} style={{
+                padding: '5px 14px', borderRadius: '6px', cursor: 'pointer',
+                background: '#4CAF82', border: 'none', color: '#fff',
+                fontSize: '12px', fontWeight: 600, fontFamily: "'DM Sans', sans-serif",
+              }}>Promote to soul ↑</button>
+              <button onClick={() => reject(c.id)} style={{
+                padding: '5px 14px', borderRadius: '6px', cursor: 'pointer',
+                background: 'none', border: `1px solid ${C.border}`, color: C.muted,
+                fontSize: '12px', fontFamily: "'DM Sans', sans-serif",
+              }}>Reject</button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function ExternalAgentsPanel() {
+  const [agents, setAgents] = useState(null)
+  const [saving, setSaving] = useState({})
+
+  const load = () =>
+    fetch('/api/external-agents').then(r => r.json()).then(setAgents).catch(() => {})
+
+  useEffect(() => { load() }, [])
+
+  if (!agents) return <div style={{ color: C.muted, fontFamily: "'DM Sans', sans-serif", fontSize: '13px' }}>Loading…</div>
+
+  const toggle = async (id, current) => {
+    setSaving(s => ({ ...s, [id]: true }))
+    await fetch(`/api/external-agents/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: !current }),
+    })
+    await load()
+    setSaving(s => ({ ...s, [id]: false }))
+  }
+
+  const LABELS = { 'grok-sean': 'Sean MOE (Grok reasoning)', 'grok-media': 'Media X signal (Grok fast)' }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <div style={sectionLabel}>External Agents</div>
+      {Object.entries(agents).map(([id, a]) => (
+        <div key={id} style={{
+          padding: '14px 16px', borderRadius: '10px',
+          border: `1.5px solid ${a.enabled ? C.amberDeep : C.border}`,
+          background: a.enabled ? '#FAEEDA' : C.surface,
+          display: 'flex', alignItems: 'center', gap: '16px',
+        }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontFamily: "'DM Sans', sans-serif", fontWeight: 700, fontSize: '14px', color: a.enabled ? C.amberDeep : C.ink }}>
+              {LABELS[id] || id}
+            </div>
+            <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '11px', color: C.muted, marginTop: '2px' }}>
+              {a.model} · {a.provider}
+            </div>
+            <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '12px', color: C.muted, marginTop: '4px' }}>
+              Calls today: <strong style={{ color: a.calls_today >= a.max_calls_per_day ? C.red : C.ink }}>{a.calls_today}</strong> / {a.max_calls_per_day}
+              {a.use_for?.length > 0 && <span style={{ marginLeft: '8px' }}>· {a.use_for.join(', ')}</span>}
+            </div>
+          </div>
+          <button
+            onClick={() => toggle(id, a.enabled)}
+            disabled={saving[id]}
+            style={{
+              width: '52px', height: '28px', borderRadius: '14px', border: 'none', cursor: 'pointer',
+              background: a.enabled ? C.amberDeep : C.border,
+              position: 'relative', transition: 'background 0.2s', flexShrink: 0,
+            }}
+          >
+            <span style={{
+              position: 'absolute', top: '4px',
+              left: a.enabled ? '26px' : '4px',
+              width: '20px', height: '20px', borderRadius: '50%',
+              background: '#fff', transition: 'left 0.15s',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+            }} />
+          </button>
+        </div>
+      ))}
+      <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: '12px', color: C.muted, marginTop: '4px' }}>
+        Toggles take effect on the next request — no restart needed.
+      </div>
+    </div>
+  )
+}
+
+function TokenStatusPanel() {
+  const [status, setStatus] = useState(null)
+  const [loading, setLoading] = useState(true)
+
+  const load = () => {
+    setLoading(true)
+    fetch('/api/system/token-status').then(r => r.json()).then(d => { setStatus(d); setLoading(false) }).catch(() => setLoading(false))
+  }
+  useEffect(load, [])
+
+  const fmtExpiry = secs => {
+    if (secs === null || secs === undefined) return '?'
+    if (secs < 0) return 'EXPIRED'
+    if (secs < 3600) return `${Math.round(secs / 60)}m`
+    if (secs < 86400) return `${Math.round(secs / 3600)}h`
+    return `${Math.round(secs / 86400)}d`
+  }
+
+  const dot = ok => (
+    <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: ok ? '#4caf50' : '#e53935', marginRight: 6 }} />
+  )
+
+  if (loading) return <div style={{ fontSize: 13, color: C.muted }}>Checking tokens…</div>
+  if (!status)  return <div style={{ fontSize: 13, color: C.muted }}>Token status unavailable</div>
+
+  const providers = [
+    { key: 'google', label: 'Google' },
+  ]
+
+  return (
+    <div style={{ marginTop: '1rem' }}>
+      <div style={{ ...sectionLabel, marginBottom: '0.5rem' }}>Token Health</div>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+        <thead>
+          <tr style={{ color: C.muted, borderBottom: `1px solid ${C.border}` }}>
+            <th style={{ textAlign: 'left', padding: '4px 8px', fontWeight: 500 }}>Provider</th>
+            <th style={{ textAlign: 'left', padding: '4px 8px', fontWeight: 500 }}>Status</th>
+            <th style={{ textAlign: 'left', padding: '4px 8px', fontWeight: 500 }}>Expires</th>
+          </tr>
+        </thead>
+        <tbody>
+          {providers.map(({ key, label }) => {
+            const s = status[key] || {}
+            const expired = s.expiresIn !== undefined && s.expiresIn !== null && s.expiresIn < 0
+            return (
+              <tr key={key} style={{ borderBottom: `1px solid ${C.border}` }}>
+                <td style={{ padding: '6px 8px', fontWeight: 500 }}>{label}</td>
+                <td style={{ padding: '6px 8px' }}>{dot(s.ok !== false && !expired)}{s.error || (expired ? 'Expired' : s.ok === false ? 'Error' : 'OK')}</td>
+                <td style={{ padding: '6px 8px', color: expired ? C.red : C.muted }}>{fmtExpiry(s.expiresIn)}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      <button onClick={load} style={{ marginTop: 8, fontSize: 12, padding: '3px 8px', background: 'none', border: `1px solid ${C.border}`, borderRadius: 6, cursor: 'pointer', color: C.muted }}>↻ Refresh status</button>
+    </div>
+  )
+}
+
 function SystemTab() {
   const [subTab, setSubTab]     = useState('Souls')
   const [souls, setSouls]       = useState([])
@@ -1024,13 +1252,14 @@ function SystemTab() {
   const [soulContent, setSoulContent] = useState('')
   const [soulSaved, setSoulSaved]     = useState(false)
   const [soulError, setSoulError]     = useState(null)
-  const [restarting, setRestarting]   = useState(false)
+  const [restarting, setRestarting]       = useState(false)
+  const [refreshing, setRefreshing]       = useState(false)
+  const [refreshResult, setRefreshResult] = useState(null)
 
   const restart = async () => {
     if (!confirm('Restart the Majordomo server?')) return
     setRestarting(true)
     await fetch('/api/system/restart', { method: 'POST' }).catch(() => {})
-    // Poll until back up
     const poll = setInterval(async () => {
       try {
         await fetch('/api/status')
@@ -1039,6 +1268,17 @@ function SystemTab() {
         window.location.reload()
       } catch { /* still down */ }
     }, 1500)
+  }
+
+  const refreshTokens = async () => {
+    setRefreshing(true); setRefreshResult(null)
+    try {
+      const r = await fetch('/api/system/refresh-tokens', { method: 'POST' })
+      const d = await r.json()
+      setRefreshResult(d.ok ? '✓ ' + (d.output || 'Tokens refreshed') : '✗ ' + d.error)
+    } catch (e) { setRefreshResult('✗ ' + e.message) }
+    setRefreshing(false)
+    setTimeout(() => setRefreshResult(null), 6000)
   }
 
   useEffect(() => {
@@ -1064,7 +1304,7 @@ function SystemTab() {
     } catch (e) { setSoulError(e.message) }
   }
 
-  const SOUL_NAMES = { concierge: 'MD', 'health': 'Hubermann', 'mind-coach': 'Freud', 'work-secretary': 'Linda', 'vc-associate': 'Sean', media: 'Media' }
+  const SOUL_NAMES = { concierge: 'MD', 'mind-coach': 'Freud', 'work-secretary': 'Linda', 'research-associate': 'Sean', media: 'Media' }
 
   if (subTab === 'Souls') return (
     <div style={{ overflowY: 'auto', maxHeight: 'calc(100vh - 160px)' }}>
@@ -1083,11 +1323,17 @@ function SystemTab() {
             <div style={{ fontSize: '11px', color: C.muted, fontWeight: 400 }}>{s}</div>
           </button>
         ))}
-        <button onClick={() => setSubTab('Policy')} style={{
+        <button onClick={() => setSubTab('External')} style={{
           marginTop: '1rem', padding: '8px 12px', background: 'none',
           border: `1px solid ${C.border}`, borderRadius: '8px', cursor: 'pointer',
           fontFamily: "'DM Sans', sans-serif", fontSize: '13px', color: C.muted,
-        }}>→ Policy / sandy.json</button>
+        }}>⚡ External Agents</button>
+
+        <button onClick={() => setSubTab('Policy')} style={{
+          marginTop: '4px', padding: '8px 12px', background: 'none',
+          border: `1px solid ${C.border}`, borderRadius: '8px', cursor: 'pointer',
+          fontFamily: "'DM Sans', sans-serif", fontSize: '13px', color: C.muted,
+        }}>→ Master Config</button>
 
         <button onClick={restart} disabled={restarting} style={{
           marginTop: '8px', padding: '8px 12px',
@@ -1097,10 +1343,21 @@ function SystemTab() {
           fontFamily: "'DM Sans', sans-serif", fontSize: '13px',
           color: restarting ? C.amber : C.red,
         }}>{restarting ? '⟳ Restarting…' : '↺ Restart server'}</button>
+
+        <button onClick={refreshTokens} disabled={refreshing} style={{
+          marginTop: '4px', padding: '8px 12px',
+          background: 'none',
+          border: `1px solid ${C.border}`,
+          borderRadius: '8px', cursor: refreshing ? 'default' : 'pointer',
+          fontFamily: "'DM Sans', sans-serif", fontSize: '13px',
+          color: refreshing ? C.muted : C.ink,
+        }}>{refreshing ? '⟳ Refreshing…' : '⟳ Refresh tokens'}</button>
+        {refreshResult && <div style={{ fontSize: '11px', color: refreshResult.startsWith('✓') ? 'green' : C.red, marginTop: '4px', lineHeight: 1.3 }}>{refreshResult}</div>}
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
         {activeSoul && <div style={sectionLabel}>{SOUL_NAMES[activeSoul] || activeSoul} — soul file</div>}
+        {!activeSoul && <TokenStatusPanel />}
         <textarea value={soulContent} onChange={e => setSoulContent(e.target.value)} style={{
           flex: 1, minHeight: '500px', padding: '1rem',
           fontFamily: "'JetBrains Mono', monospace", fontSize: '13px', lineHeight: 1.6,
@@ -1120,11 +1377,20 @@ function SystemTab() {
       </div>
     </div>
     <MemoryPanel />
+    <PromotionPanel />
     </div>
   )
 
-  // Policy sub-tab (old Policy content)
-  return <div><button onClick={() => setSubTab('Souls')} style={{ marginBottom: '1rem', padding: '8px 14px', background: C.surface, border: `1px solid ${C.border}`, borderRadius: '8px', cursor: 'pointer', fontFamily: "'DM Sans', sans-serif", fontSize: '13px', color: C.muted }}>← Back to Souls</button><Policy /></div>
+  const backBtn = (
+    <button onClick={() => setSubTab('Souls')} style={{ marginBottom: '1rem', padding: '8px 14px', background: C.surface, border: `1px solid ${C.border}`, borderRadius: '8px', cursor: 'pointer', fontFamily: "'DM Sans', sans-serif", fontSize: '13px', color: C.muted }}>
+      ← Back to Souls
+    </button>
+  )
+
+  if (subTab === 'External') return <div>{backBtn}<ExternalAgentsPanel /></div>
+
+  // Policy sub-tab
+  return <div>{backBtn}<Policy /></div>
 }
 
 // ── Policy tab (kept for System tab sub-navigation) ───────────────────────────
@@ -1159,7 +1425,7 @@ function Policy() {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem', height: '100%' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-        <div style={sectionLabel}>Concierge Policy — sandy.json</div>
+        <div style={sectionLabel}>Master Config — sandy.json</div>
         <textarea
           value={raw} onChange={e => setRaw(e.target.value)}
           style={{

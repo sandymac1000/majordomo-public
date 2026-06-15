@@ -37,14 +37,45 @@ router.post('/webhook/whatsapp', express.urlencoded({ extended: false }), async 
 
   await sendWhatsApp('⏳').catch(() => {})
 
-  const timeout = new Promise((_, reject) =>
-    setTimeout(() => reject(new Error('Concierge timed out after 90s')), 90000)
-  )
+  const HEARTBEAT_MS    = 75_000
+  const HARD_TIMEOUT_MS = 240_000
+
+  const HEARTBEAT_MESSAGES = [
+    '⏳ Still on it — proper research takes a minute or two…',
+    '⏳ Sean\'s cogitating. Worth the wait.',
+    '⏳ Still cooking… this one needs a bit more finaggling.',
+    '⏳ Deep in it. Won\'t be long now.',
+    '⏳ Grinding through the sources. Nearly there.',
+  ]
+
+  let heartbeatTimer
+  let hardTimeoutTimer
+  let done = false
+
+  const heartbeatPromise = new Promise((_, reject) => {
+    heartbeatTimer = setTimeout(async () => {
+      if (done) return
+      const msg = HEARTBEAT_MESSAGES[Math.floor(Math.random() * HEARTBEAT_MESSAGES.length)]
+      await sendWhatsApp(msg).catch(() => {})
+    }, HEARTBEAT_MS)
+
+    hardTimeoutTimer = setTimeout(() => {
+      if (done) return
+      reject(new Error('Concierge timed out after 240s'))
+    }, HARD_TIMEOUT_MS)
+  })
 
   await Promise.race([
-    runConcierge(body, { channel: 'whatsapp' }),
-    timeout,
+    runConcierge(body, { channel: 'whatsapp' }).finally(() => {
+      done = true
+      clearTimeout(heartbeatTimer)
+      clearTimeout(hardTimeoutTimer)
+    }),
+    heartbeatPromise,
   ]).catch(async e => {
+    done = true
+    clearTimeout(heartbeatTimer)
+    clearTimeout(hardTimeoutTimer)
     console.error('Concierge error (whatsapp):', e.message)
     await sendWhatsApp(`⚠️ Something went wrong: ${e.message}`).catch(() => {})
   })

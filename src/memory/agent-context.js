@@ -5,16 +5,16 @@
  *   - The original user intent
  *   - Budget remaining (live, checked before each agent call)
  *   - Prior agent results (builds up as the call chain executes)
- *   - Shared user state (cross-agent signals from agent_memory)
+ *   - Shared cross-agent state (signals from agent_memory)
  *
  * This is the foundation for the hierarchical agent pattern where agents
  * are aware of each other's outputs rather than running in isolation.
  *
  * Usage in concierge handleToolCall:
  *   const ctx = createAgentContext({ userIntent: userMessage, channel })
- *   const result = await runHealthAgent(query, ctx)
- *   ctx.addResult('health', result)
- *   const coachResult = await runMindCoach(query, ctx)  // sees health result
+ *   const result = await runMindCoach(query, ctx)
+ *   ctx.addResult('mind_coach', result)
+ *   const researchResult = await runResearchAssociate(query, ctx)  // sees mind_coach result
  */
 
 import { getTodayTokens, getEffectiveBudgetLimit, loadAgentMemory, logEvent } from './db.js'
@@ -31,17 +31,17 @@ export function createAgentContext({ userIntent = '', channel = 'web' } = {}) {
   const priorResults = {}
   const startTokens  = getTodayTokens().total_used
 
-  // Load cross-agent shared state (health flags mental state signals here, mind coach reads them)
-  let userState = {}
+  // Load cross-agent shared state (agents flag signals here for other agents to read)
+  let sharedState = {}
   try {
     const shared = loadAgentMemory('shared')
-    userState = Object.fromEntries(shared.map(m => [m.key, { value: m.value, retention: m.retention }]))
+    sharedState = Object.fromEntries(shared.map(m => [m.key, { value: m.value, retention: m.retention }]))
   } catch { /* non-fatal */ }
 
   return {
     userIntent,
     channel,
-    userState,
+    sharedState,
     priorResults,
 
     /** Tokens remaining before hard stop */
@@ -57,7 +57,7 @@ export function createAgentContext({ userIntent = '', channel = 'web' } = {}) {
 
     /**
      * Record an agent result. Call after each agent completes.
-     * @param {string} agentName — e.g. 'health', 'mind_coach', 'vc_associate'
+     * @param {string} agentName — e.g. 'mind_coach', 'research_associate'
      * @param {string} result    — the agent's response text
      */
     addResult(agentName, result) {
@@ -86,7 +86,7 @@ export function createAgentContext({ userIntent = '', channel = 'web' } = {}) {
         budgetRemaining: this.budgetRemaining,
         tokensThisTurn:  this.tokensThisTurn,
         agentsRun:       Object.keys(priorResults),
-        sharedStateKeys: Object.keys(userState),
+        sharedStateKeys: Object.keys(sharedState),
       }, null, 2)
     },
   }
@@ -113,10 +113,10 @@ export function createAgentContext({ userIntent = '', channel = 'web' } = {}) {
  *   // Work Secretary reads ctx.priorResults.vision for the event list
  *   // ctx.budgetRemaining checked before each event creation — aborts gracefully if low
  *
- *   // Step 3: VC Associate enriches with vault context
- *   const enriched = await runVCAssociate('enrich_calendar_events', ctx)
- *   ctx.addResult('vc_associate', enriched)
- *   // VC Associate reads ctx.priorResults.work_secretary for created event IDs
+ *   // Step 3: Research Associate enriches with vault context
+ *   const enriched = await runResearchAssociate('enrich_calendar_events', ctx)
+ *   ctx.addResult('research_associate', enriched)
+ *   // Research Associate reads ctx.priorResults.work_secretary for created event IDs
  *   // For each attendee/company: searches vault, updates event description
  *
  *   // Step 4: Concierge synthesises
@@ -125,14 +125,14 @@ export function createAgentContext({ userIntent = '', channel = 'web' } = {}) {
  * Key properties demonstrated:
  *   1. Budget awareness: each agent checks ctx.budgetRemaining before starting
  *   2. Result threading: each agent sees prior agents' outputs
- *   3. Graceful degradation: if VC Associate budget runs out, calendar still created
- *   4. Shared state: if the user's shared memory has "company X board prep" flagged,
- *      VC Associate prioritises relevant vault context automatically
+ *   3. Graceful degradation: if Research Associate budget runs out, calendar still created
+ *   4. Shared state: if shared memory has a flag like "board call prep" set,
+ *      Research Associate prioritises related vault context automatically
  *
  * Implementation notes:
  *   - runVisionExtract: new tool, uses Claude vision API (no OCR library needed)
  *     Pass image as base64, prompt: "Extract all calendar entries as JSON array"
  *   - bulk_create_events: extend work-secretary.js createCalendarEvent to batch
- *   - enrich_calendar_events: extend vc-analyst to accept event list + update descriptions
+ *   - enrich_calendar_events: extend research-associate to accept event list + update descriptions
  * ─────────────────────────────────────────────────────────────────────────────
  */

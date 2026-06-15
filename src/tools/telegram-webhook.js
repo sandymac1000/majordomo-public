@@ -1,7 +1,7 @@
 /**
  * telegram-webhook.js — Telegram Bot webhook handler
  *
- * Receives messages via Telegram.
+ * Receives messages from the user via Telegram.
  * Mirrors the WhatsApp webhook pattern exactly:
  *   - Immediate 200 response (Telegram requires this)
  *   - Budget extension on 'more'
@@ -13,6 +13,8 @@ import express from 'express'
 import { runConcierge }                     from '../agents/concierge.js'
 import { sendTelegram }                     from './telegram.js'
 import { logEvent, addBudgetExtension, clearStickyAgent, getStickyAgent } from '../memory/db.js'
+import { classifyIntent }                   from '../agents/router.js'
+import queue                                from '../memory/job-queue.js'
 import { captureImage, downloadTelegramFile, captureUrl, isUrl } from './capture.js'
 import { transcribeTelegramVoice }           from './voice.js'
 
@@ -27,7 +29,7 @@ router.post('/webhook/telegram', express.json(), async (req, res) => {
 
   const fromId  = message.chat?.id?.toString()
 
-  // Only respond to the configured chat ID
+  // Only respond to the user's configured chat ID
   if (fromId !== process.env.TELEGRAM_CHAT_ID) {
     console.log(`Telegram: ignored message from unknown chat ${fromId}`)
     return
@@ -54,7 +56,7 @@ router.post('/webhook/telegram', express.json(), async (req, res) => {
         `Title: ${result.title}`,
         result.summary ? `Summary: ${result.summary}` : '',
         result.keyPoints?.length ? `Key points:\n${result.keyPoints.map(p => `- ${p}`).join('\n')}` : '',
-        caption ? `\nUser's instruction: "${caption}"` : '',
+        caption ? `\nthe user's instruction: "${caption}"` : '',
       ].filter(Boolean).join('\n')
 
       await runConcierge(conciergeMsg, { channel: 'telegram' }).catch(async e => {
@@ -132,18 +134,13 @@ router.post('/webhook/telegram', express.json(), async (req, res) => {
   logEvent('user', 'telegram', text, text)
   await sendTelegram('⏳').catch(() => {})
 
-  // 90 second timeout — if concierge hangs, notify the user rather than leaving them waiting
-  const timeout = new Promise((_, reject) =>
-    setTimeout(() => reject(new Error('Concierge timed out after 90s')), 90000)
-  )
+  // Classify intent with local-linda (zero API tokens), then enqueue.
+  // Worker executes and sends result when done — no timeout needed here.
+  const stickyAgent = getStickyAgent('telegram')
+  const jobType = await classifyIntent(text, { stickyAgent }).catch(() => 'concierge')
+  queue.enqueue(jobType, { message: text }, 'telegram')
+  console.log(`[telegram] enqueued job type=${jobType} message="${text.slice(0, 40)}"`)
 
-  await Promise.race([
-    runConcierge(text, { channel: 'telegram' }),
-    timeout,
-  ]).catch(async e => {
-    console.error('Concierge error (telegram):', e.message)
-    await sendTelegram(`⚠️ Something went wrong: ${e.message}`).catch(() => {})
-  })
 })
 
 export default router

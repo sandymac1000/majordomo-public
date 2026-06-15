@@ -46,8 +46,6 @@ export async function getStatus() {
   }))
 
   results.push(check('Google OAuth', () => tokenAge('token.json')))
-  results.push(check('Whoop',        () => tokenAge('whoop-token.json')))
-  results.push(check('Withings',     () => tokenAge('withings-token.json')))
 
   results.push(check('WhatsApp / Twilio', () => {
     const last = db.prepare(`SELECT created_at FROM events WHERE agent_id='concierge' ORDER BY id DESC LIMIT 1`).get()

@@ -83,10 +83,9 @@ A record of the key architectural choices made during development, and the reaso
 | Agent | Model | Rationale |
 |-------|-------|-----------|
 | MD (Concierge) | Sonnet | Intent classification, routing decisions |
-| Hubermann | Sonnet | Evidence synthesis, health data — Sonnet sufficient |
 | Freud | Opus | Requires full reasoning depth for psychological framing |
 | Linda | Sonnet | Calendar, email, briefing — execution not deep reasoning |
-| Sean | Opus | Deep document analysis, VC judgment — Opus justified |
+| Sean | Opus | Deep document analysis, research judgment — Opus justified |
 | Media | Haiku | High-volume, low-complexity extraction |
 | Photo capture | Haiku | Structured JSON from image — not a reasoning task |
 | URL extraction | Haiku | Same |
@@ -155,7 +154,7 @@ A record of the key architectural choices made during development, and the reaso
 | Tier | Role | Cost | Latency | Examples |
 |------|------|------|---------|---------|
 | **Local (Ollama)** | Read, sort, format, first drafts | Free | ~500ms | Calendar summaries, task parsing, email structure, RSS pre-filtering |
-| **Grok (xAI)** | Real-time web+X signal, chain-of-thought research | $0.002–$2/call | 3–8s | VC research with live search, X pulse for media digest, mind coach evidence enrichment |
+| **Grok (xAI)** | Real-time web+X signal, chain-of-thought research | $0.002–$2/call | 3–8s | Deep research with live search, X pulse for media digest, mind coach evidence enrichment |
 | **Claude (Anthropic)** | Judgment, synthesis, oversight, final word | API rate | 2–5s | Research overseer, briefings, all high-stakes output |
 
 **Why three tiers and not just "best available":**

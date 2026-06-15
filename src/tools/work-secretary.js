@@ -36,6 +36,10 @@ export async function getTodayEvents() {
     end: e.end?.dateTime || e.end?.date,
     location: e.location,
     description: e.description,
+    attendees: (e.attendees || []).filter(a => !a.self).map(a => a.displayName || a.email),
+    meetLink: e.hangoutLink
+      || e.conferenceData?.entryPoints?.find(ep => ep.entryPointType === 'video')?.uri
+      || null,
   }))
 }
 
@@ -46,30 +50,31 @@ export async function getUpcomingEvents(days = 7) {
   const end = new Date(now)
   end.setDate(end.getDate() + days)
 
-  const res = await calendar.events.list({
-    calendarId: 'primary',
-    timeMin: now.toISOString(),
-    timeMax: end.toISOString(),
-    singleEvents: true,
-    orderBy: 'startTime',
-    maxResults: 20,
-  })
+  const calList = await calendar.calendarList.list({ minAccessRole: 'reader' })
+  const calIds = (calList.data.items || []).map(c => c.id)
+  const params = { timeMin: now.toISOString(), timeMax: end.toISOString(), singleEvents: true, orderBy: 'startTime', maxResults: 50 }
+  const results = await Promise.all(calIds.map(id => calendar.events.list({ calendarId: id, ...params }).catch(() => null)))
 
-  return (res.data.items || []).map(e => ({
-    title: e.summary,
-    start: e.start?.dateTime || e.start?.date,
-    end: e.end?.dateTime || e.end?.date,
-    location: e.location,
-  }))
+  const seen = new Set()
+  const allEvents = results
+    .flatMap(r => r?.data?.items || [])
+    .filter(e => { if (seen.has(e.id)) return false; seen.add(e.id); return true })
+    .sort((a, b) => (a.start?.dateTime || a.start?.date) < (b.start?.dateTime || b.start?.date) ? -1 : 1)
+    .map(e => ({
+      title: e.summary,
+      start: e.start?.dateTime || e.start?.date,
+      end: e.end?.dateTime || e.end?.date,
+      location: e.location,
+    }))
+  return allEvents
 }
 
 // --- Calendar writes (new) ---
 
-export async function createCalendarEvent({ title, date, startTime, endTime, location, description, durationMins = 60 }) {
+export async function createCalendarEvent({ title, date, startTime, endTime, location, description, durationMins = 60, withMeet = false, guests = [], recurrence }) {
   const auth = await authorize()
   const calendar = google.calendar({ version: 'v3', auth })
 
-  // Parse date + time into ISO strings
   const start = new Date(`${date}T${startTime || '09:00'}:00`)
   const end = endTime
     ? new Date(`${date}T${endTime}:00`)
@@ -81,14 +86,24 @@ export async function createCalendarEvent({ title, date, startTime, endTime, loc
     description,
     start: { dateTime: start.toISOString(), timeZone: 'Europe/London' },
     end: { dateTime: end.toISOString(), timeZone: 'Europe/London' },
+    ...(guests.length && { attendees: guests.map(email => ({ email })) }),
+    ...(withMeet && { conferenceData: { createRequest: { requestId: `meet-${Date.now()}`, conferenceSolutionKey: { type: 'hangoutsMeet' } } } }),
+    ...(recurrence && { recurrence: [recurrence] }),
   }
 
-  const res = await calendar.events.insert({ calendarId: 'primary', resource: event })
+  const res = await calendar.events.insert({
+    calendarId: 'primary',
+    resource: event,
+    conferenceDataVersion: withMeet ? 1 : 0,
+    sendUpdates: guests.length ? 'all' : 'none',
+  })
+  const meetLink = res.data.conferenceData?.entryPoints?.find(e => e.entryPointType === 'video')?.uri
   return {
     id: res.data.id,
     title: res.data.summary,
     start: res.data.start.dateTime,
     link: res.data.htmlLink,
+    ...(meetLink && { meetLink }),
   }
 }
 
@@ -198,6 +213,93 @@ export async function listTasks() {
 
 // --- Gmail (existing) ---
 
+function stripHtml(html) {
+  return html
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function extractEmailBody(payload) {
+  if (!payload) return ''
+  if (payload.body?.data) {
+    const text = Buffer.from(payload.body.data, 'base64url').toString('utf-8')
+    return payload.mimeType === 'text/html' ? stripHtml(text) : text
+  }
+  if (payload.parts) {
+    const plain = payload.parts.find(p => p.mimeType === 'text/plain')
+    if (plain?.body?.data) return Buffer.from(plain.body.data, 'base64url').toString('utf-8')
+    const html = payload.parts.find(p => p.mimeType === 'text/html')
+    if (html?.body?.data) return stripHtml(Buffer.from(html.body.data, 'base64url').toString('utf-8'))
+    for (const part of payload.parts) {
+      const result = extractEmailBody(part)
+      if (result) return result
+    }
+  }
+  return ''
+}
+
+export async function searchEmails(query, maxResults = 15) {
+  const auth = await authorize()
+  const gmail = google.gmail({ version: 'v1', auth })
+
+  const res = await gmail.users.messages.list({ userId: 'me', maxResults, q: query })
+  const messages = res.data.messages || []
+
+  const details = (await Promise.all(messages.map(async m => {
+    try {
+      const msg = await gmail.users.messages.get({
+        userId: 'me', id: m.id, format: 'metadata',
+        metadataHeaders: ['From', 'Subject', 'Date'],
+      })
+      const headers = msg.data.payload.headers
+      const get = name => headers.find(h => h.name === name)?.value || ''
+      return {
+        id:      m.id,
+        from:    get('From'),
+        subject: get('Subject'),
+        date:    get('Date'),
+        snippet: msg.data.snippet,
+      }
+    } catch {
+      return null
+    }
+  }))).filter(Boolean)
+
+  return details
+}
+
+export async function getEmailBody(messageId) {
+  const auth = await authorize()
+  const gmail = google.gmail({ version: 'v1', auth })
+
+  try {
+    const FETCH_TIMEOUT_MS = 8000
+    const msg = await Promise.race([
+      gmail.users.messages.get({ userId: 'me', id: messageId, format: 'full' }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), FETCH_TIMEOUT_MS)),
+    ])
+    const headers = msg.data.payload.headers
+    const get = name => headers.find(h => h.name === name)?.value || ''
+    const body = extractEmailBody(msg.data.payload)
+    return {
+      from:    get('From'),
+      subject: get('Subject'),
+      date:    get('Date'),
+      body:    body.slice(0, 4000),
+    }
+  } catch (e) {
+    return { error: `Could not fetch body: ${e.message}` }
+  }
+}
+
 export async function getRecentEmails(maxResults = 5) {
   const auth = await authorize()
   const gmail = google.gmail({ version: 'v1', auth })
@@ -222,8 +324,8 @@ export async function getRecentEmails(maxResults = 5) {
 
 /**
  * Save a draft email to Gmail Drafts (does not send).
- * You review in Gmail before sending.
- * Use when you say "draft", "write an email", "prepare a reply".
+ * the user reviews in Gmail before sending.
+ * Use when the user says "draft", "write an email", "prepare a reply".
  */
 export async function draftEmail({ to, subject, body }) {
   const auth  = await authorize()
@@ -262,7 +364,7 @@ export async function sendEmail({ to, subject, body }) {
  * those are pure execution. Linda's voice matters when she's synthesising,
  * filtering, or briefing.
  *
- * @param {string} task    — what the user needs ("brief me before the board call")
+ * @param {string} task    — what the user needs ("brief me before tomorrow's call")
  * @param {object} context — data Linda should work from { events, emails, vaultNotes }
  * @param {object} agentCtx — AgentContext for budget tracking
  */
